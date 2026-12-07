@@ -26,3 +26,5 @@ services:
         sync: false
       - key: Smtp__From
         sync: false
+      - key: Ai__Gemini__ApiKey
+        sync: false

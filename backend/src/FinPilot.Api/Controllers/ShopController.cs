@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using FinPilot.Api.Advice;
 using FinPilot.Api.Shops;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -9,7 +10,7 @@ namespace FinPilot.Api.Controllers;
 [ApiController]
 [Authorize]
 [Route("api/shop")]
-public sealed class ShopController(ShopService service) : ControllerBase, IAsyncActionFilter
+public sealed class ShopController(ShopService service, AdviceService advice) : ControllerBase, IAsyncActionFilter
 {
     private string Owner => User.FindFirstValue(ClaimTypes.NameIdentifier)!;
     [HttpGet] public Task<ShopResponse> Get(CancellationToken ct) => service.Read(Owner, ct);
@@ -29,6 +30,10 @@ public sealed class ShopController(ShopService service) : ControllerBase, IAsync
         [FromQuery] string? action = null,
         CancellationToken ct = default) =>
         service.ReadAudit(Owner, page, pageSize, entityType, action, ct);
+
+    // Suggestions for a coming shortage: GET says whether AI is on and how many calls are left today; POST asks for options.
+    [HttpGet("advice")] public AdviceUsage AdviceUsage() => advice.Usage(Owner);
+    [HttpPost("advice")] public Task<AdviceResponse> Advice(AdviceRequest input, CancellationToken ct) => advice.Suggest(Owner, input, ct);
 
     [HttpGet("inventory")] public Task<InventoryResponse> Inventory(CancellationToken ct) => service.ReadInventory(Owner, ct);
     [HttpPut("inventory/products/{id:guid}")] public Task<InventoryResponse> Product(Guid id, ProductInput input, CancellationToken ct) => service.SaveProduct(Owner, id, input, ct);

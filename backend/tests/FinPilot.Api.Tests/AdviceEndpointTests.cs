@@ -1,0 +1,149 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json.Nodes;
+using FinPilot.Api.Advice;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace FinPilot.Api.Tests;
+
+public sealed partial class ShopTests
+{
+    /// <summary>Stands in for Gemini: answers with whatever the test sets, or fails like the provider would.</summary>
+    private sealed class FakeAdvisor : IShopAdvisor
+    {
+        public Func<AdviceContext, IReadOnlyList<AdviceDraft>> Answer { get; set; } = _ => [];
+        public int Calls { get; private set; }
+        public Task<IReadOnlyList<AdviceDraft>> Suggest(AdviceContext context, CancellationToken ct)
+        {
+            Calls++;
+            return Task.FromResult(Answer(context));
+        }
+    }
+
+    private WebApplicationFactory<Program> WithAi(FakeAdvisor fake, int dailyLimit = 10) => factory.WithWebHostBuilder(builder => builder
+        .UseSetting("Ai:Gemini:ApiKey", "test-key")
+        .UseSetting("Ai:DailyLimit", dailyLimit.ToString())
+        .ConfigureTestServices(services => services.AddScoped<IShopAdvisor>(_ => fake)));
+
+    private static async Task<HttpClient> ShortShop(WebApplicationFactory<Program> app)
+    {
+        var client = app.CreateClient();
+        await ShopFixture.Token(client);
+        var email = $"{Guid.NewGuid():N}@example.test";
+        (await client.PostAsJsonAsync("/api/auth/register", new { email, password = "Initial-Password1!" })).EnsureSuccessStatusCode();
+        (await client.PostAsJsonAsync("/api/auth/login", new { email, password = "Initial-Password1!" })).EnsureSuccessStatusCode();
+        await ShopFixture.Token(client);
+        (await client.PostAsJsonAsync("/api/shop", new { name = "Shop" })).EnsureSuccessStatusCode();
+        (await client.PutAsJsonAsync("/api/shop/balance", new { amount = "50000000", cutoff = "2026-10-21" })).EnsureSuccessStatusCode();
+        // 50m; buy 30m on 22/10, payroll 25m on 29/10 (−5m), payout 35m on 05/11.
+        foreach (var (direction, label, amount, date) in new[]
+                 {
+                     ("Out", "Nhập hàng thu đông", "30000000", "2026-10-22"), ("Out", "Lương", "25000000", "2026-10-29"),
+                     ("In", "Tiền Shopee", "35000000", "2026-11-05"),
+                 })
+        {
+            var id = Guid.NewGuid();
+            (await client.PutAsJsonAsync($"/api/shop/obligations/{id}", new
+            {
+                id, direction, label, amount, date, note = "", status = "open", payments = Array.Empty<object>(),
+            })).EnsureSuccessStatusCode();
+        }
+        return client;
+    }
+
+    private static async Task<JsonObject> Advise(HttpClient client, string? note = null)
+    {
+        var response = await client.PostAsJsonAsync("/api/shop/advice", new { note });
+        response.EnsureSuccessStatusCode();
+        return (await response.Content.ReadFromJsonAsync<JsonObject>())!;
+    }
+
+    [Fact]
+    public async Task AdviceFromTheModelIsCheckedAndRecomputedBeforeTheOwnerSeesIt()
+    {
+        var fake = new FakeAdvisor
+        {
+            Answer = _ =>
+            [
+                new AdviceDraft { Title = "Bịa", Reason = "", Changes = [new DraftChange { Kind = "exclude", Target = "E99" }] },
+                new AdviceDraft
+                {
+                    Title = "Dời lương sang 06/11", Reason = "Hỏi nhân viên trước.",
+                    Changes = [new DraftChange { Kind = "shift", Target = "E2", Date = "2026-11-06" }],
+                },
+            ],
+        };
+        await using var app = WithAi(fake);
+        using var client = await ShortShop(app);
+
+        var answer = await Advise(client);
+        Assert.Equal("ok", answer["status"]!.GetValue<string>());
+        Assert.Equal("ai", answer["source"]!.GetValue<string>());
+        Assert.Equal("5000000", answer["baseline"]!["maxShortage"]!.GetValue<string>());
+        var option = Assert.Single(answer["options"]!.AsArray())!;
+        Assert.Equal("Dời lương sang 06/11", option["title"]!.GetValue<string>());
+        Assert.True(option["resolvesShortage"]!.GetValue<bool>());
+        Assert.Equal("20000000", option["outcome"]!["lowestBalance"]!.GetValue<string>());
+        var shift = option["adjustments"]![0]!;
+        Assert.Equal("shift", shift["kind"]!.GetValue<string>());
+        var shop = (await client.GetFromJsonAsync<JsonObject>("/api/shop"))!;
+        var payroll = shop["obligations"]!.AsArray().Single(o => o!["label"]!.GetValue<string>() == "Lương")!;
+        Assert.Equal(payroll["id"]!.GetValue<string>(), shift["targetId"]!.GetValue<string>());
+        Assert.Equal(9, answer["usage"]!["remainingToday"]!.GetValue<int>());
+
+        // Same data and wish: the cached answer, no second call. Advice never changes the schedule.
+        await Advise(client);
+        Assert.Equal(1, fake.Calls);
+        Assert.Equal(3, (await client.GetFromJsonAsync<JsonObject>("/api/shop"))!["obligations"]!.AsArray().Count);
+    }
+
+    [Fact]
+    public async Task WhenTheModelFailsOrTheDayIsSpentTheRulesStillAnswer()
+    {
+        var fake = new FakeAdvisor { Answer = _ => throw new AdvisorUnavailable("rate limited", rateLimited: true) };
+        await using var app = WithAi(fake, dailyLimit: 1);
+        using var client = await ShortShop(app);
+
+        var busy = await Advise(client);
+        Assert.Equal("rules", busy["source"]!.GetValue<string>());
+        Assert.Contains("hết lượt", busy["notice"]!.GetValue<string>());
+        Assert.NotEmpty(busy["options"]!.AsArray());
+        Assert.Equal(1, busy["usage"]!["remainingToday"]!.GetValue<int>()); // a failed call is not counted
+
+        fake.Answer = _ => [];
+        var unusable = await Advise(client, "không dời lương");
+        Assert.Equal("rules", unusable["source"]!.GetValue<string>());
+        Assert.Contains("kiểm tra", unusable["notice"]!.GetValue<string>());
+        Assert.Equal(0, unusable["usage"]!["remainingToday"]!.GetValue<int>());
+
+        var spent = await Advise(client, "thử lần nữa");
+        Assert.Contains("hết 1 lượt", spent["notice"]!.GetValue<string>());
+        Assert.Equal(2, fake.Calls);
+    }
+
+    [Fact]
+    public async Task AdviceWithoutAKeyUsesRulesAndNeedsSignInCsrfABalanceAndAShortage()
+    {
+        using var anonymous = factory.CreateClient();
+        Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.GetAsync("/api/shop/advice")).StatusCode);
+
+        using var client = await factory.Account();
+        var usage = (await client.GetFromJsonAsync<JsonObject>("/api/shop/advice"))!;
+        Assert.False(usage["aiEnabled"]!.GetValue<bool>());
+        Assert.Equal("no-balance", (await Advise(client))["status"]!.GetValue<string>());
+
+        (await client.PutAsJsonAsync("/api/shop/balance", new { amount = "1000", cutoff = "2026-10-21" })).EnsureSuccessStatusCode();
+        Assert.Equal("no-shortage", (await Advise(client))["status"]!.GetValue<string>());
+
+        using var plain = factory.CreateClient();
+        Assert.Equal(HttpStatusCode.BadRequest, (await plain.PostAsJsonAsync("/api/shop/advice", new { })).StatusCode);
+
+        using var shortShop = await ShortShop(factory);
+        var rules = await Advise(shortShop);
+        Assert.Equal("rules", rules["source"]!.GetValue<string>());
+        Assert.Null(rules["notice"]);
+        Assert.Equal(3, rules["options"]!.AsArray().Count);
+    }
+}

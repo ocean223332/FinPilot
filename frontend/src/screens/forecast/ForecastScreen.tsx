@@ -9,6 +9,7 @@ import { StatGrid, StatTile } from '@/components/readout'
 import { formatDate, formatDayMonth, formatWeekday } from '@/lib/date'
 import { explainShortage } from '@/lib/explain'
 import { formatVnd, isNegative } from '@/lib/money'
+import { AdvicePanel } from './AdvicePanel'
 import { CashTrail } from './CashTrail'
 import { DayTable } from './DayTable'
 import { ErrorAlert } from './ErrorAlert'
@@ -136,6 +137,8 @@ export function ForecastScreen() {
       </section>
 
       {forecastError && <ErrorAlert error={forecastError} onRetry={retryForecast} />}
+
+      {story && <AdvicePanel />}
 
       <Panel title={story ? 'Tiền đi đâu trước ngày thiếu' : 'Tiền đi đâu tới ngày thấp nhất'} titleId="trail-title" flush>
         <div className="border-t">

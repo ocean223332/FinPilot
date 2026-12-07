@@ -12,6 +12,7 @@ import { ConfirmDialog } from '@/components/confirm-dialog'
 import { TextField } from '@/components/fields'
 import { EmptyState, PageHeader, Panel } from '@/components/page'
 import { RowMenu } from '@/components/RowMenu'
+import { takeAdviceDraft } from '@/lib/advice'
 import { ApiError, previewForecast } from '@/lib/api'
 import { addDays } from '@/lib/date'
 import { explainShortage } from '@/lib/explain'
@@ -73,6 +74,20 @@ export function ScenariosScreen() {
     if (id) window.history.replaceState(null, '', '#kich-ban')
     return id
   })
+  // `#kich-ban?goi-y=1` (from "Mở thành kịch bản" on a forecast suggestion) opens the builder with that option's changes.
+  const [pendingAdvice, setPendingAdvice] = useState(() => {
+    if (!routeParams().has('goi-y')) return false
+    window.history.replaceState(null, '', '#kich-ban')
+    return true
+  })
+  if (pendingAdvice && baseline) {
+    setPendingAdvice(false)
+    const handed = takeAdviceDraft()
+    if (handed) {
+      setDraft({ id: null, name: handed.name, adjustments: handed.adjustments })
+      setPreset(null)
+    }
+  }
   if (pendingSplit && baseline && forecast) {
     setPendingSplit(null)
     const target = baseline.events.find((e) => e.id === pendingSplit && e.direction === 'Out')

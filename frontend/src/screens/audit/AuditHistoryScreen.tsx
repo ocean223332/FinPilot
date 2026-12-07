@@ -8,7 +8,7 @@ import { ChevronLeft, ChevronRight, History, RefreshCw } from 'lucide-react'
 import { Select } from '@/components/fields'
 import { EmptyState, ErrorState, Loading, PageHeader, Panel } from '@/components/page'
 import { fetchAudit } from '@/lib/api'
-import { ACTION_LABELS, ENTITY_LABELS, actionLabel, actionTone, auditChanges, auditSubject, entityLabel, prettyJson } from '@/lib/audit'
+import { ACTION_LABELS, ENTITY_LABELS, actionTone, auditChanges, auditSubject, entityLabel, entryActionLabel, prettyJson } from '@/lib/audit'
 import type { AuditItem } from '@/lib/types'
 
 const PAGE_SIZE = 15
@@ -142,7 +142,7 @@ export function AuditHistoryScreen() {
                       <span className="grid min-w-0 gap-1">
                         <span className="break-words font-semibold text-primary">{headline(item)}</span>
                         <span className="flex flex-wrap items-center gap-2 text-xs text-secondary">
-                          <Badge variant={actionTone(item.action)} label={actionLabel(item.action)} />
+                          <Badge variant={actionTone(item.action)} label={entryActionLabel(item)} />
                           <span className="num">{formatWhen(item.occurredAt)}</span>
                         </span>
                       </span>
@@ -209,7 +209,7 @@ function AuditDetail({ item, onClose }: { item: AuditItem | null; onClose: () =>
     >
       {item && (
         <>
-          <DialogHeader title={headline(item)} subtitle={`${actionLabel(item.action)} · ${formatWhen(item.occurredAt)}`} onOpenChange={() => onClose()} />
+          <DialogHeader title={headline(item)} subtitle={`${entryActionLabel(item)} · ${formatWhen(item.occurredAt)}`} onOpenChange={() => onClose()} />
           <div className="grid gap-4 p-4 sm:p-5">
             {changes.length > 0 ? (
               <table className="w-full text-sm">

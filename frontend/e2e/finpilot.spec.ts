@@ -132,7 +132,7 @@ test.describe('FinPilot MVP Core E2E Tests', () => {
     await page.goto('/#lich-su')
     await expect(page.locator('text=Lịch sử thay đổi').first()).toBeVisible()
     await expect(page.getByText('Khoản thu–chi · Nhập áo len')).toBeVisible()
-    await expect(page.getByRole('list', { name: 'Các thay đổi' }).getByText('Thêm / sửa')).toBeVisible()
+    await expect(page.getByRole('list', { name: 'Các thay đổi' }).getByText('Sửa', { exact: true })).toBeVisible()
 
     await page.getByRole('button', { name: 'Xem thay đổi' }).click()
     const row = page.getByRole('dialog').getByRole('row', { name: /Số tiền/ })

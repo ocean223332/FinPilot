@@ -27,6 +27,20 @@ export function actionLabel(action: string): string {
   return ACTION_LABELS[action.toLowerCase()] ?? action
 }
 
+/** Where each entity sits in the audit snapshot. */
+const SNAPSHOT_KEY: Record<string, string> = { obligation: 'obligation', scenario: 'scenario', product: 'product', 'stock-document': 'document' }
+
+/**
+ * The badge for one entry. The server logs both a new record and an edit as "upsert"; the before snapshot tells them
+ * apart (no record before = it was added).
+ */
+export function entryActionLabel(item: Pick<AuditItem, 'action' | 'entityType' | 'beforeJson'>): string {
+  if (item.action.toLowerCase() !== 'upsert') return actionLabel(item.action)
+  const key = SNAPSHOT_KEY[item.entityType.toLowerCase()]
+  if (!key) return actionLabel(item.action)
+  return obj(parse(item.beforeJson)?.[key]) ? 'Sửa' : 'Thêm mới'
+}
+
 export function entityLabel(entityType: string): string {
   return ENTITY_LABELS[entityType.toLowerCase()] ?? entityType
 }

@@ -67,6 +67,7 @@ Vite proxy chuyển `/api` đến `http://localhost:5281`, giúp frontend gọi 
 - `PUT /api/shop/balance`, `PUT /api/shop/obligations/{id}`, `DELETE /api/shop/obligations/{id}`, `PUT /api/shop/scenarios/{id}`, `DELETE /api/shop/scenarios/{id}`: mỗi thao tác trả toàn bộ shop mới. ID nghĩa vụ/kịch bản là GUID client tạo. Thanh toán bị loại khỏi danh sách được VOID, lịch sử được giữ; tổng thanh toán không vượt số tiền nghĩa vụ. Kịch bản không sửa nghĩa vụ thực tế.
 - `POST /api/shop/imports` `{ fileSha256, fileName, obligations }`: commit nguyên tử; hash đã nhập trả 409 với `committedAt`. `PUT /api/shop/data` nhận ShopData để thay toàn bộ (demo/wipe); dữ liệu cũ được giữ theo quy tắc lịch sử và ghi audit.
 - `GET /api/shop/audit?page=&pageSize=&entityType=&action=`: lịch sử thay đổi của shop, mới nhất trước, `pageSize` 1–100 (mặc định 20).
+- `GET /api/shop/advice`: `{ aiEnabled, dailyLimit, remainingToday }`. `POST /api/shop/advice` `{ note? }` (≤ 300 ký tự): gợi ý xử lý thiếu tiền, trả `{ status, source, notice, baseline, options[], usage }`. Mỗi phương án là danh sách `adjustments` cùng dạng với kịch bản, kèm `outcome` do engine dự báo tính lại; không ghi gì vào shop. `status`: `ok`, `no-balance`, `no-shortage`, `no-options`; `source`: `ai` (Gemini đề xuất, server kiểm tra) hoặc `rules` (quy tắc có sẵn). Xem [Gợi ý bằng AI](#gợi-ý-bằng-ai-gemini).
 - `/api/shop/inventory`: GET trả sản phẩm (kèm tồn, giá vốn bình quân, giá trị tồn) và chứng từ kho; `PUT/DELETE /api/shop/inventory/products/{id}` và `PUT/DELETE /api/shop/inventory/documents/{id}` (loại `in`, `sale`, `out`, `count`) trả toàn bộ kho mới. Chứng từ nhập/bán có tiền tự tạo khoản chi/thu trong lịch; khoản đó có `stockDocumentId` và sửa/xóa từ lịch trả 409 `stock-document-owned`.
 - `GET /api/shop/inventory/report?from=&to=&group=day|week|month`: doanh thu, giá vốn, lãi gộp theo kỳ và theo sản phẩm, kèm tổn thất kho.
 - `GET /api/import/template?format=xlsx|csv` và `POST /api/import/preview` (multipart trường file): xem trước stateless, không cần đăng nhập. Mẫu và parser hỗ trợ CSV/XLSX; giao diện cho sửa hoặc loại từng dòng trước khi commit.
@@ -112,6 +113,21 @@ Thiếu Host/From hợp lệ trong Development: API cảnh báo và ghi link và
 Mỗi lần gửi mail bị giới hạn 20 giây; gửi lỗi hoặc quá hạn thì ghi log (không ghi link/mã) và đăng ký, gửi lại xác nhận, quên mật khẩu vẫn trả kết quả bình thường. Mail lỗi không tự gửi lại; người dùng yêu cầu lại từ giao diện.
 
 Người gửi `@gmail.com` qua relay bên thứ ba không đạt SPF/DKIM cho gmail.com nên Gmail thường xếp vào Thư rác; giao diện nhắc người dùng xem mục này. Muốn vào hộp thư chính cần tên miền riêng đã cấu hình SPF/DKIM/DMARC tại nhà cung cấp gửi mail.
+
+### Gợi ý bằng AI (Gemini)
+
+Màn **Dự báo** có khung "Gợi ý xử lý thiếu tiền" khi lịch bị thiếu tiền. Không cấu hình gì thì server dùng quy tắc có sẵn (dời, chia đợt, nhập ít hơn) và không gửi dữ liệu ra ngoài. Để bật AI, tạo API key miễn phí ở [Google AI Studio](https://aistudio.google.com/apikey) rồi:
+
+```bash
+dotnet user-secrets set "Ai:Gemini:ApiKey" "<key>" --project backend/src/FinPilot.Api
+```
+
+Trên Render đặt biến `Ai__Gemini__ApiKey`. Các khóa khác (mặc định trong `appsettings.json`): `Ai:Gemini:Model` (`gemini-flash-latest`), `Ai:DailyLimit` (10 lượt AI/ngày/tài khoản, đếm trong bộ nhớ, giờ Việt Nam), `Ai:TimeoutSeconds` (30).
+
+- Gửi đi: tên khoản, số tiền, ngày, kết quả dự báo, số liệu kho (tên sản phẩm, tồn, bán 30 ngày, giá) và "điều kiện thêm" chủ shop gõ. Không gửi email, tên shop, ghi chú khoản hay ID; mỗi khoản được gọi bằng mã E1, E2….
+- Gemini chỉ được trả lời theo JSON schema với 5 loại thay đổi của kịch bản. Server bỏ phương án dùng mã không có thật, ngày ngoài 56 ngày, tiền lẻ, chia đợt không đủ tổng, tăng khoản chi hay thêm khoản chi, rồi chạy lại `CashForecaster`; con số hiển thị là của engine, không phải của AI.
+- Hết lượt trong ngày, Gemini báo hết quota (429), lỗi mạng hoặc trả lời hỏng thì server tự dùng quy tắc có sẵn và trả `notice`; lượt lỗi không bị trừ. Cùng dữ liệu, cùng ghi chú trong ngày thì trả kết quả đã lưu 6 giờ, không gọi lại AI.
+- Gói miễn phí của Gemini có giới hạn theo ngày/phút và Google có thể dùng dữ liệu gói miễn phí để cải thiện sản phẩm; dùng gói trả phí khi có shop thật.
 
 ## Build và kiểm tra
 

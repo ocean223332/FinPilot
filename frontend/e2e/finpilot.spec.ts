@@ -55,6 +55,54 @@ async function mockAuthenticatedShop(page: Page) {
   })
 }
 
+
+/** The engine's daily rule, so mocked screens get a real-looking forecast for whatever they send. */
+function forecastFor(req: { openingCash: string; start: string; horizonDays: number; events: { id: string; direction: string; amount: string; date: string }[] }) {
+  const day = (n: number) => {
+    const d = new Date(`${req.start}T00:00:00Z`)
+    d.setUTCDate(d.getUTCDate() + n)
+    return d.toISOString().slice(0, 10)
+  }
+  let opening = Number(req.openingCash)
+  const days = []
+  let lowest: { date: string; closing: string } | null = null
+  let first: string | null = null
+  for (let i = 0; i < req.horizonDays; i += 1) {
+    const date = day(i)
+    const events = req.events.filter((e) => e.date === date)
+    const inflow = events.filter((e) => e.direction === 'In').reduce((s, e) => s + Number(e.amount), 0)
+    const outflow = events.filter((e) => e.direction === 'Out').reduce((s, e) => s + Number(e.amount), 0)
+    const closing = opening + inflow - outflow
+    const row = { date, opening: String(opening), inflow: String(inflow), outflow: String(outflow), closing: String(closing), eventIds: events.map((e) => e.id), hasIntradayTimingRisk: inflow > 0 && outflow > 0 }
+    days.push(row)
+    if (!lowest || closing < Number(lowest.closing)) lowest = row
+    if (closing < 0 && !first) first = date
+    opening = closing
+  }
+  return {
+    days, lowestBalance: lowest!.closing, lowestBalanceDate: lowest!.date, firstShortageDate: first,
+    maxShortage: String(Math.max(0, -Number(lowest!.closing))), unresolvedEvents: [], eventsAfterHorizon: [],
+  }
+}
+
+async function mockShortShop(page: Page) {
+  await mockAuthenticatedShop(page)
+  const line = (id: string, direction: string, label: string, amount: string, date: string) => ({ id, direction, label, amount, date, note: '', status: 'open', payments: [] })
+  const shop = {
+    version: 1, name: 'Shop Mây', dataVersion: 3, balance: { amount: '50000000', cutoff: '2026-11-01' },
+    obligations: [
+      line('o-buy', 'Out', 'Nhập hàng thu đông', '30000000', '2026-11-02'),
+      line('o-pay', 'Out', 'Lương', '25000000', '2026-11-09'),
+      line('o-in', 'In', 'Tiền Shopee', '35000000', '2026-11-16'),
+    ],
+    scenarios: [], imports: [],
+  }
+  await page.route('**/api/shop', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(shop) }))
+  await page.route('**/api/forecast/preview', (route) =>
+    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(forecastFor(route.request().postDataJSON())) }),
+  )
+}
+
 test.describe('FinPilot MVP Core E2E Tests', () => {
   test('Landing page and authentication routing', async ({ page }) => {
     await page.goto('/')
@@ -91,6 +139,48 @@ test.describe('FinPilot MVP Core E2E Tests', () => {
     await page.goto('/#nhap-file')
     await expect(page.locator('text=Nhập từ Excel / CSV').first()).toBeVisible()
     await expect(page.locator('text=Mẫu Excel (.xlsx)').first()).toBeVisible()
+  })
+
+  test('Shortage advice: options computed by the server open as a scenario draft', async ({ page }) => {
+    await mockShortShop(page)
+    const usage = { aiEnabled: true, dailyLimit: 10, remainingToday: 10 }
+    let note: unknown = undefined
+    await page.route('**/api/shop/advice', async (route) => {
+      if (route.request().method() === 'GET') return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(usage) })
+      expect(route.request().headers()['x-csrf-token']).toBe('mock-csrf-token')
+      note = route.request().postDataJSON().note
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          status: 'ok', source: 'ai', notice: null,
+          baseline: { lowestBalance: '-5000000', lowestBalanceDate: '2026-11-09', firstShortageDate: '2026-11-09', maxShortage: '5000000' },
+          options: [{
+            title: 'Dời lương sang 17/11', reason: 'Hỏi nhân viên trước.', resolvesShortage: true,
+            adjustments: [{ kind: 'shift', id: 'a1', targetId: 'o-pay', date: '2026-11-17' }],
+            outcome: { lowestBalance: '20000000', lowestBalanceDate: '2026-11-02', firstShortageDate: null, maxShortage: '0' },
+          }],
+          usage: { ...usage, remainingToday: 9 },
+        }),
+      })
+    })
+
+    await page.goto('/#du-bao')
+    await expect(page.getByRole('heading', { name: 'Gợi ý xử lý thiếu tiền' })).toBeVisible()
+    await expect(page.getByText('Còn 10/10 lượt AI hôm nay', { exact: false })).toBeVisible()
+    await page.getByLabel(/Điều kiện thêm/).fill('không cắt nhập hàng')
+    await page.getByRole('button', { name: 'Gợi ý cách xử lý' }).click()
+
+    const options = page.getByRole('list', { name: 'Các phương án' })
+    await expect(options.getByRole('heading', { name: 'Dời lương sang 17/11' })).toBeVisible()
+    await expect(options.getByText(/Hết thiếu tiền/)).toBeVisible()
+    await expect(options.getByText(/Dời “Lương” từ 09\/11 sang 17\/11/)).toBeVisible()
+    expect(note).toBe('không cắt nhập hàng')
+
+    await options.getByRole('button', { name: 'Mở thành kịch bản' }).click()
+    await expect(page.getByRole('heading', { name: 'Kịch bản mới' })).toBeVisible()
+    await expect(page.locator('#scenario-name')).toHaveValue('Dời lương sang 17/11')
+    await expect(page.getByText(/Dời “Lương” từ 09\/11 sang 17\/11/)).toBeVisible()
   })
 
   test('Scenario quick start opens the builder on the chosen assumption', async ({ page }) => {

@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using FinPilot.Api.Advice;
 using FinPilot.Api.Data;
 using FinPilot.Api.Json;
 using FinPilot.Api.Import;
@@ -11,6 +12,7 @@ using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using System.Threading.RateLimiting;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -20,6 +22,15 @@ var connectionString = builder.Configuration.GetConnectionString("Default")
 
 builder.Services.AddSingleton<ImportPreviewService>();
 builder.Services.AddScoped<ShopService>();
+// Shortage advice: Gemini when Ai:Gemini:ApiKey is set, built-in rules otherwise (and whenever the model is unavailable).
+builder.Services.Configure<AiOptions>(builder.Configuration.GetSection("Ai"));
+builder.Services.AddMemoryCache();
+builder.Services.TryAddSingleton(TimeProvider.System);
+builder.Services.AddSingleton<AdviceQuota>();
+builder.Services.AddSingleton<RuleAdvisor>();
+builder.Services.AddHttpClient<GeminiAdvisor>();
+builder.Services.AddScoped<IShopAdvisor>(services => services.GetRequiredService<GeminiAdvisor>());
+builder.Services.AddScoped<AdviceService>();
 builder.Services.AddAntiforgery(options =>
 {
     options.HeaderName = "X-CSRF-TOKEN";

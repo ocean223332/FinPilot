@@ -28,16 +28,17 @@ Trạng thái đối chiếu với code ngày 2026-12-07 (production kiểm tra 
 | F07 | Đăng nhập cookie, sở hữu shop | Xong: cookie HttpOnly, CSRF cho mọi thao tác ghi, mỗi tài khoản một shop |
 | F08 | UI đăng nhập, tạo shop | Xong: đăng nhập, đăng ký, xác nhận email (trang `/confirm-email`, gửi lại), quên/đặt lại mật khẩu qua email, tạo shop, đăng xuất |
 | F09–F11 | Snapshot, nghĩa vụ, form lưu dữ liệu | Xong: lưu ở server (PostgreSQL) |
-| F12 | Engine dự báo C# thuần + test | Xong: `CashForecaster`, 6 test nghiệm thu |
+| F12 | Engine dự báo C# thuần + test | Xong: `CashForecaster`, 6 test nghiệm thu; `EventChanges` áp thay đổi kịch bản giống frontend (3 test) |
 | F13 | API dự báo + biểu đồ | Một phần: `POST /api/forecast/preview` không lưu trạng thái, biểu đồ và bảng 56 ngày |
 | F14–F20 | Thanh toán thực tế, VOID, audit, import | Xong: thanh toán một phần, VOID, audit log, import CSV/XLSX commit nguyên tử, chặn nhập lại cùng file, sửa/loại dòng ngay trong xem trước. Xem audit qua `GET /api/shop/audit` và màn Lịch sử thay đổi (phân trang, lọc) |
 | F21–F25 | Kịch bản và so sánh | Xong: tạo, lưu ở server, so sánh nhiều kịch bản với hiện tại, báo cần tính lại khi dữ liệu đổi |
-| F26–F31 | Bảo mật, QA, triển khai, sao lưu | Một phần: test tích hợp cách ly shop và CSRF trên PostgreSQL thật; đã triển khai HTTPS (Vercel + Render + Supabase) và kiểm tra luồng chính trên production; workflow sao lưu mã hóa hằng đêm đã cấu hình, mới thử khôi phục trên máy cục bộ; giới hạn 10 yêu cầu/phút/IP cho `/api/auth/*` và khóa tài khoản 15 phút sau 5 lần sai; Playwright có 5 test trong `frontend/e2e` (giả lập API bằng `page.route`, chạy `npm run test:e2e`). Chưa có: Playwright chạy trong CI với API + database thật, test tự động cho giới hạn đăng nhập và API audit, diễn tập khôi phục từ artifact GitHub |
+| F26–F31 | Bảo mật, QA, triển khai, sao lưu | Một phần: test tích hợp cách ly shop và CSRF trên PostgreSQL thật; đã triển khai HTTPS (Vercel + Render + Supabase) và kiểm tra luồng chính trên production; workflow sao lưu mã hóa hằng đêm đã cấu hình, mới thử khôi phục trên máy cục bộ; giới hạn 10 yêu cầu/phút/IP cho `/api/auth/*` và khóa tài khoản 15 phút sau 5 lần sai; Playwright có 6 test trong `frontend/e2e` (giả lập API bằng `page.route`, chạy `npm run test:e2e`). Chưa có: Playwright chạy trong CI với API + database thật, test tự động cho giới hạn đăng nhập và API audit, diễn tập khôi phục từ artifact GitHub |
 | F32–F37 | Pilot, sửa lỗi, release, roadmap | Chưa |
 
 Ngoài backlog:
 
 - Trang giới thiệu cho khách chưa đăng nhập ở `/` (`frontend/src/screens/landing`), có nút chuyển Việt/Anh và bảng giá theo các gói CP3.
+- **Gợi ý xử lý thiếu tiền** (2026-12-08): Gemini (gói miễn phí) hoặc quy tắc có sẵn đề xuất tối đa 3 phương án, server kiểm tra và tính lại bằng engine, mở thành kịch bản để chủ shop quyết định. Xem [README](../README.md#gợi-ý-bằng-ai-gemini). Đây là mục AI duy nhất, được thêm có chủ đích (không phải MVP gốc).
 - **Kho hàng và Doanh thu** (migration `InventoryAndRevenue`): sản phẩm, chứng từ nhập/bán/xuất/kiểm kê, tồn và giá vốn bình quân; chứng từ nhập/bán tự sinh khoản chi/thu trong lịch thu–chi; báo cáo doanh thu, giá vốn, lãi gộp theo ngày/tuần/tháng và theo sản phẩm. Chi tiết dữ liệu ở [database/README.md](../database/README.md).
 
 ## Đề xuất sau thử nghiệm tuần 6

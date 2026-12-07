@@ -13,6 +13,7 @@ Tài liệu này ghi nhận những chức năng có trong code hiện tại c�
 - Xem và cập nhật lịch thu–chi; thanh toán đã ghi được giữ lịch sử, khoản bị loại khỏi danh sách được đánh dấu VOID. Form khoản có nút "Lưu & thêm tiếp" để nhập nhiều khoản liên tiếp.
 - Dự báo dòng tiền theo ngày trong tối đa 56 ngày, gồm số dư từng ngày, ngày thiếu tiền đầu tiên và mức thiếu; dự báo bắt đầu sau ngày chốt số dư.
 - Tạo và lưu kịch bản mô phỏng, so sánh với dữ liệu cơ sở; kịch bản không sửa nghĩa vụ thực tế và được đánh dấu cần tính lại khi dữ liệu nền đổi.
+- **Gợi ý xử lý thiếu tiền** (màn Dự báo, chỉ hiện khi có ngày thiếu tiền): tối đa 3 phương án như dời, chia đợt, nhập ít hơn một khoản chi, có thể kèm một điều kiện của chủ shop ("không dời lương"). Gemini đề xuất khi có API key, nếu không thì dùng quy tắc có sẵn; server kiểm tra từng thay đổi và tính lại bằng engine dự báo. Nút "Mở thành kịch bản" mở trình tạo kịch bản đã điền sẵn; lịch thật không bị sửa. Giới hạn 10 lượt AI/ngày/tài khoản.
 - Tải mẫu CSV/XLSX, xem trước file nhập, kiểm tra dữ liệu; sửa trực tiếp hoặc loại từng dòng ngay trong bước xem trước; commit import theo batch và từ chối nhập lại cùng file đã ghi nhận.
 - Ghi audit cho thay đổi dữ liệu; màn **Lịch sử thay đổi** đọc audit của shop hiện tại, mới nhất trước, phân trang và lọc theo loại đối tượng/hành động. Bảo vệ các thao tác ghi bằng CSRF và cô lập dữ liệu theo tài khoản/shop.
 - **Kho hàng**: quản lý sản phẩm (tên, mã, đơn vị, giá bán, giá vốn, ngưỡng tồn thấp, lưu trữ); chứng từ nhập hàng, bán hàng, xuất khác và kiểm kê; tồn kho, giá vốn bình quân và giá trị tồn tính từ chứng từ. Chứng từ nhập/bán có tổng tiền > 0 tự tạo khoản chi/thu trong lịch thu–chi theo ngày thu/chi tiền (có thể đánh dấu đã thanh toán); khoản này chỉ sửa được qua chứng từ kho.
@@ -51,6 +52,8 @@ Các đường dẫn dưới đây đều cần đăng nhập và thuộc shop c
 | POST | `/api/shop/imports` | Ghi batch nghĩa vụ đã xem trước; thao tác nguyên tử, nhận diện file trùng bằng SHA-256. |
 | PUT | `/api/shop/data` | Thay toàn bộ dữ liệu shop (dùng cho luồng demo/wipe); có lưu lịch sử và audit. Không xóa kho và các khoản thuộc chứng từ kho. |
 | GET | `/api/shop/audit?page=&pageSize=&entityType=&action=` | Lịch sử thay đổi của shop, mới nhất trước; `pageSize` 1–100, mặc định 20. |
+| GET | `/api/shop/advice` | AI có bật không và còn bao nhiêu lượt hôm nay. |
+| POST | `/api/shop/advice` | Gợi ý xử lý thiếu tiền `{ note? }`: phương án dạng `adjustments` của kịch bản, kèm kết quả do engine tính lại. Không ghi dữ liệu. |
 
 Khoản thu–chi thuộc chứng từ kho có trường chỉ đọc `stockDocumentId`; PUT/DELETE khoản này từ lịch trả 409 `stock-document-owned`.
 
@@ -79,9 +82,9 @@ Khoản thu–chi thuộc chứng từ kho có trường chỉ đọc `stockDocu
 - Import chỉ xử lý CSV/XLSX theo mẫu; chưa có kết nối ngân hàng, sàn thương mại điện tử hay phần mềm kế toán.
 - Giới hạn tần suất đăng nhập lưu trong bộ nhớ từng instance API; nếu chạy nhiều instance, mỗi instance đếm riêng.
 - Kho hàng tính theo số lượng nguyên và giá vốn bình quân; chưa có nhiều kho, biến thể sản phẩm, mã vạch hay đồng bộ với sàn.
-- Sản phẩm hiện không có AI, OCR, tự thanh toán, dự báo doanh số hay gợi ý vay vốn.
+- AI chỉ dùng cho gợi ý xử lý thiếu tiền và chỉ đề xuất: không tự sửa dữ liệu, không tự tính số dư (engine tính). Lượt AI/ngày đếm trong bộ nhớ từng instance API, khởi động lại thì đếm lại. Chưa có OCR, tự thanh toán, dự báo doanh số hay chat với AI.
 - Cốt lõi sản phẩm là kiểm tra khả năng chi trả trước khi chốt nhập hàng: nhập lịch thu–chi, xem nguy cơ thiếu tiền, rồi so sánh phương án. Chủ shop tự quyết định.
-- Health Score, dashboard lợi nhuận/burn rate đầy đủ, đề xuất hành động tự động, tối ưu/gợi ý nhập tồn kho, nhắc nợ tự động và tích hợp ngân hàng/POS/kế toán là hướng mở rộng, không phải chức năng đã triển khai.
+- Health Score, dashboard lợi nhuận/burn rate đầy đủ, tối ưu/gợi ý nhập tồn kho khi không thiếu tiền, nhắc nợ tự động và tích hợp ngân hàng/POS/kế toán là hướng mở rộng, không phải chức năng đã triển khai.
 - Khung 8 tuần/56 ngày là lựa chọn thử nghiệm hiện có, không phải ngưỡng sản phẩm đã được kiểm chứng với khách hàng.
 - Dự báo phụ thuộc ngày và số tiền do người dùng nhập; khoản thu dự kiến không được hiểu là tiền khả dụng. Dự báo theo ngày cũng không đảm bảo thanh khoản trong từng thời điểm của ngày.
 

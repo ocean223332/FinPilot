@@ -116,10 +116,14 @@ export function ScenariosScreen() {
   // A new scenario starts as "Phương án N"; the first assumption names it ("Nhập ít hơn “Nhập hàng”") unless the owner typed a name.
   const defaultName = `Phương án ${scenarios.length + 1}`
 
-  function startNew() {
+  /** Opens the builder; with a preset, straight on that assumption's form. */
+  function startNew(first: PresetId | null = null) {
     setDraft({ id: null, name: defaultName, adjustments: [] })
-    setPreset(null)
-    requestAnimationFrame(() => builderRef.current?.querySelector<HTMLElement>('input')?.focus())
+    setPreset(first)
+    setPrefill(null)
+    requestAnimationFrame(() =>
+      builderRef.current?.querySelector<HTMLElement>(first ? 'select, input:not(#scenario-name)' : 'input')?.focus(),
+    )
   }
 
   async function saveDraft() {
@@ -161,7 +165,7 @@ export function ScenariosScreen() {
 
   return (
     <div className="grid gap-6">
-      <PageHeader title={TITLE} actions={!draft && <Button variant="primary" label="Kịch bản mới" icon={<Icon icon={Plus} />} onClick={startNew} />} />
+      <PageHeader title={TITLE} actions={!draft && <Button variant="primary" label="Kịch bản mới" icon={<Icon icon={Plus} />} onClick={() => startNew()} />} />
 
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_24rem]">
         <div className={draft ? 'grid min-w-0 gap-6' : 'grid min-w-0 gap-6 lg:col-span-2'}>
@@ -172,7 +176,22 @@ export function ScenariosScreen() {
           </Panel>
 
           {scenarios.length === 0 && !draft && (
-            <EmptyState icon={<Split />} title="Chưa có kịch bản nào" action={<Button label="Kịch bản mới" icon={<Icon icon={Plus} />} onClick={startNew} />} />
+            <Panel title="Thử một giả định" titleId="quick-start-title" bodyClassName="grid gap-4">
+              <p className="text-sm text-secondary">
+                Kịch bản trả lời câu hỏi “nếu… thì sao?”. Ví dụ: nếu chia đôi tiền nhập hàng thì có còn thiếu tiền không. Lịch thu–chi thật không bị
+                sửa. Chọn một cách để bắt đầu:
+              </p>
+              <ul aria-labelledby="quick-start-title" className="grid grid-cols-2 gap-2 xl:grid-cols-3">
+                {PRESETS.map((p) => (
+                  <li key={p.id}>
+                    <button type="button" onClick={() => startNew(p.id)} className="fp-option">
+                      <span className="font-semibold">{p.title}</span>
+                      <span className="text-sm text-secondary">{p.hint}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </Panel>
           )}
 
           {scenarios.length > 0 && (

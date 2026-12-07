@@ -93,6 +93,16 @@ test.describe('FinPilot MVP Core E2E Tests', () => {
     await expect(page.locator('text=Mẫu Excel (.xlsx)').first()).toBeVisible()
   })
 
+  test('Scenario quick start opens the builder on the chosen assumption', async ({ page }) => {
+    await mockAuthenticatedShop(page)
+    await page.goto('/#kich-ban')
+    await expect(page.getByRole('heading', { name: 'Thử một giả định' })).toBeVisible()
+
+    await page.getByRole('button', { name: /Nhập ít hơn/ }).click()
+    await expect(page.getByRole('heading', { name: 'Kịch bản mới' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Thử một giả định' })).toBeHidden()
+  })
+
   test('Audit History screen and filter navigation', async ({ page }) => {
     await mockAuthenticatedShop(page)
     await page.route('**/api/shop/audit*', async (route) => {

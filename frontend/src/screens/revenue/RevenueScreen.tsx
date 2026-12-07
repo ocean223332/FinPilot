@@ -56,7 +56,8 @@ function rangeTitle(range: Range, from: string, to: string): string {
 
 export function RevenueScreen() {
   const { today } = useShop()
-  const [range, setRange] = useState<Range>('week')
+  // A month, not a week: early in the week "Tuần này" is nearly always empty and the screen opened on zeros.
+  const [range, setRange] = useState<Range>('month')
   const [groupChoice, setGroupChoice] = useState<ReportGroup | null>(null)
   const [attempt, setAttempt] = useState(0)
   const [showAllProducts, setShowAllProducts] = useState(false)
@@ -146,7 +147,20 @@ export function RevenueScreen() {
           <EmptyState
             icon={<ChartColumn />}
             title="Chưa có đơn bán nào trong kỳ này"
-            action={<Button variant="primary" label="Ghi bán hàng" href={stockHref('ban')} />}
+            action={
+              <div className="flex flex-wrap justify-center gap-2">
+                {range !== 'quarter' && (
+                  <Button
+                    label="Xem 3 tháng gần đây"
+                    onClick={() => {
+                      setRange('quarter')
+                      setGroupChoice(null)
+                    }}
+                  />
+                )}
+                <Button variant="primary" label="Ghi bán hàng" href={stockHref('ban')} />
+              </div>
+            }
           />
         ) : (
           <>

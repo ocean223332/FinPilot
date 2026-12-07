@@ -69,7 +69,7 @@ test.describe('FinPilot MVP Core E2E Tests', () => {
 
     // Navigate to Register
     await page.goto('/#dang-ky')
-    await expect(page.locator('text=Đăng ký').first()).toBeVisible()
+    await expect(page.getByRole('heading', { level: 1, name: 'Tạo tài khoản' })).toBeVisible()
   })
 
   test('Schedule, Quick consecutive entry, and Forecast Flow', async ({ page }) => {

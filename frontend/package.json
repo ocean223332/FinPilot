@@ -24,6 +24,7 @@
   },
   "devDependencies": {
     "@astryxdesign/cli": "^0.7.4",
+    "@playwright/test": "^1.65.2",
     "@tailwindcss/vite": "^4.3.3",
     "@types/node": "^24.19.1",
     "@types/react": "^19.2.18",

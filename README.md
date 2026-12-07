@@ -1,8 +1,8 @@
 # FinPilot
 
-FinPilot giúp chủ shop online trả lời: **“Nhập hàng hôm nay có khiến tôi thiếu tiền trả lương, thuê mặt bằng hoặc nhà cung cấp không?”** Ứng dụng dự báo dòng tiền theo ngày từ tiền khả dụng đã xác nhận và các khoản thu/chi còn lại, với kỳ dự báo tối đa 56 ngày.
+FinPilot giúp chủ shop online trả lời: **“Nhập hàng hôm nay có khiến tôi thiếu tiền trả lương, thuê mặt bằng hoặc nhà cung cấp không?”** Ứng dụng dự báo dòng tiền theo ngày từ tiền khả dụng đã xác nhận và các khoản thu/chi còn lại, với kỳ dự báo tối đa 56 ngày. Ngoài ra có kịch bản so sánh phương án nhập hàng, nhập lịch từ CSV/XLSX, lịch sử thay đổi, kho hàng và báo cáo doanh thu. Danh sách đầy đủ: [docs/features-implemented.md](docs/features-implemented.md).
 
-Backend dùng ASP.NET Core Web API .NET 10, EF Core 10 + Npgsql và PostgreSQL 17. Identity xác thực bằng cookie HttpOnly; frontend dùng React + TypeScript + Vite. ClosedXML và CsvHelper phục vụ import ở sprint sau.
+Backend dùng ASP.NET Core Web API .NET 10, EF Core 10 + Npgsql và PostgreSQL 17. Identity xác thực bằng cookie HttpOnly; frontend dùng React + TypeScript + Vite. ClosedXML và CsvHelper đọc file import CSV/XLSX.
 
 Sản phẩm, nghiên cứu, lộ trình và việc tuần 6: [docs/](docs/README.md).
 
@@ -42,7 +42,7 @@ dotnet run --project backend/src/FinPilot.Api --launch-profile http
 
 Thay `<same as .env>` bằng mật khẩu phát triển của bạn. User-secrets lưu ngoài repo; `appsettings.Development.json` chỉ chứa địa chỉ, database và username khớp `.env.example`, không chứa mật khẩu. Production cần cấp `ConnectionStrings__Default` qua cấu hình triển khai; thiếu chuỗi kết nối sẽ báo lỗi ngay khi khởi động.
 
-API chạy ở `http://localhost:5281`. `GET /api/health` trả `{"status":"ok"}` và không truy cập database. EF migrations quản lý schema; **không chạy đồng thời SQL tham chiếu** trong `database/reference/`. Migrations tạo Identity và các bảng dữ liệu shop, thanh toán, import, kịch bản và audit; chi tiết trong [database/README.md](database/README.md).
+API chạy ở `http://localhost:5281`. `GET /api/health` trả `{"status":"ok"}` và không truy cập database. EF migrations quản lý schema; **không chạy đồng thời SQL tham chiếu** trong `database/reference/`. Migrations tạo Identity và các bảng dữ liệu shop, thanh toán, import, kịch bản, audit, sản phẩm và chứng từ kho; chi tiết trong [database/README.md](database/README.md).
 
 ### 3. Frontend
 
@@ -59,14 +59,17 @@ Vite proxy chuyển `/api` đến `http://localhost:5281`, giúp frontend gọi 
 ## API hiện có
 
 - `POST /api/forecast/preview`: nhận `ForecastInput`, trả `ForecastResult`; không yêu cầu đăng nhập và không truy cập database. Lỗi đầu vào trả `400 ValidationProblem`.
-- `/api/auth/*`: các endpoint Identity. Login luôn dùng cookie, kể cả khi client không gửi `useCookies=true`; `/api/auth/refresh` bị vô hiệu hóa. Client không cần lưu bearer token. Cookie là HttpOnly, SameSite Strict, Secure ngoài Development; lỗi xác thực/phân quyền trả 401/403.
+- `/api/auth/*`: các endpoint Identity, giới hạn 10 yêu cầu/phút mỗi IP (`Auth:RateLimitPermitLimit`, vượt trả 429); sai mật khẩu 5 lần khóa tài khoản 15 phút. Login luôn dùng cookie, kể cả khi client không gửi `useCookies=true`; `/api/auth/refresh` bị vô hiệu hóa. Client không cần lưu bearer token. Cookie là HttpOnly, SameSite Strict, Secure ngoài Development; lỗi xác thực/phân quyền trả 401/403.
 - `GET /api/csrf`: lấy `{ token }` và cookie antiforgery; gửi token trong header `X-CSRF-TOKEN` cho mọi POST/PUT/DELETE/PATCH dưới `/api`. Chỉ preview forecast, preview import và template được miễn. Login, register, forgotPassword và resetPassword cũng cần token. Lấy lại token sau login/logout.
 - `GET /api/auth/me`: `{ email }` hoặc 401; `POST /api/auth/logout`: đăng xuất cookie, trả 204.
 - `POST /api/auth/forgotPassword` `{ email }` và `POST /api/auth/resetPassword` `{ email, resetCode, newPassword }`: Identity gửi link khôi phục cho email đã xác nhận. Đăng ký gửi link xác nhận email tới trang `/confirm-email` của frontend, trang này gọi `GET /api/auth/confirmEmail` với nguyên query; `POST /api/auth/resendConfirmationEmail` `{ email }` gửi lại. forgotPassword không tiết lộ tài khoản có tồn tại hay chưa.
 - `/api/shop`: tất cả yêu cầu đăng nhập. GET trả ShopData (version, balance, obligations với payments, scenarios, imports) cùng name/dataVersion; chưa tạo shop trả 404 ProblemDetails có type kết thúc `no-shop`. POST `{ name }` tạo shop duy nhất, trả 409 nếu đã có.
 - `PUT /api/shop/balance`, `PUT /api/shop/obligations/{id}`, `DELETE /api/shop/obligations/{id}`, `PUT /api/shop/scenarios/{id}`, `DELETE /api/shop/scenarios/{id}`: mỗi thao tác trả toàn bộ shop mới. ID nghĩa vụ/kịch bản là GUID client tạo. Thanh toán bị loại khỏi danh sách được VOID, lịch sử được giữ; tổng thanh toán không vượt số tiền nghĩa vụ. Kịch bản không sửa nghĩa vụ thực tế.
 - `POST /api/shop/imports` `{ fileSha256, fileName, obligations }`: commit nguyên tử; hash đã nhập trả 409 với `committedAt`. `PUT /api/shop/data` nhận ShopData để thay toàn bộ (demo/wipe); dữ liệu cũ được giữ theo quy tắc lịch sử và ghi audit.
-- `GET /api/import/template?format=xlsx|csv` và `POST /api/import/preview` (multipart trường file): xem trước stateless, không cần đăng nhập. Mẫu và parser hỗ trợ CSV/XLSX.
+- `GET /api/shop/audit?page=&pageSize=&entityType=&action=`: lịch sử thay đổi của shop, mới nhất trước, `pageSize` 1–100 (mặc định 20).
+- `/api/shop/inventory`: GET trả sản phẩm (kèm tồn, giá vốn bình quân, giá trị tồn) và chứng từ kho; `PUT/DELETE /api/shop/inventory/products/{id}` và `PUT/DELETE /api/shop/inventory/documents/{id}` (loại `in`, `sale`, `out`, `count`) trả toàn bộ kho mới. Chứng từ nhập/bán có tiền tự tạo khoản chi/thu trong lịch; khoản đó có `stockDocumentId` và sửa/xóa từ lịch trả 409 `stock-document-owned`.
+- `GET /api/shop/inventory/report?from=&to=&group=day|week|month`: doanh thu, giá vốn, lãi gộp theo kỳ và theo sản phẩm, kèm tổn thất kho.
+- `GET /api/import/template?format=xlsx|csv` và `POST /api/import/preview` (multipart trường file): xem trước stateless, không cần đăng nhập. Mẫu và parser hỗ trợ CSV/XLSX; giao diện cho sửa hoặc loại từng dòng trước khi commit.
 - `GET /api/health`: kiểm tra tiến trình API.
 
 Ví dụ payload preview:
@@ -121,7 +124,9 @@ npm --prefix frontend run build
 
 Tùy chọn `FINPILOT_TEST_POSTGRES` trỏ tới PostgreSQL 17 riêng cho test (tài khoản quản trị để tạo/xóa database và role tạm); suite chạy API bằng role chủ bảng không có superuser/BYPASSRLS. Nếu không đặt biến này, Testcontainers là mặc định.
 
-CI Ubuntu dùng Docker có sẵn cho PostgreSQL test; đồng thời chạy `npm ci` + build frontend với Node 22.
+CI Ubuntu dùng Docker có sẵn cho PostgreSQL test; đồng thời chạy `npm ci`, `npm test` (Vitest) và build frontend với Node 22.
+
+Test trình duyệt Playwright nằm ở `frontend/e2e`, giả lập API nên không cần backend: `npx --prefix frontend playwright install chromium` một lần, rồi `npm --prefix frontend run test:e2e`. CI chưa chạy bộ test này.
 
 ## Triển khai
 
@@ -226,11 +231,13 @@ backend/
   src/FinPilot.Api/       API, Identity, EF model và migrations
   src/FinPilot.Engine/    Bộ máy dự báo thuần C#
   tests/FinPilot.Engine.Tests/
-frontend/                React + TypeScript + Vite
+  tests/FinPilot.Api.Tests/  Test tích hợp API trên PostgreSQL (shop, import, kho)
+frontend/                React + TypeScript + Vite (e2e/: Playwright)
 database/
   reference/             SQL thiết kế, không áp dụng trực tiếp
 dotnet-tools.json         Công cụ dotnet-ef cục bộ
-.github/workflows/ci.yml  Build và test
+.github/workflows/ci.yml  Build, test và deploy API lên Render
+.github/workflows/backup.yml  Sao lưu database hằng đêm
 docker-compose.yml       PostgreSQL cho phát triển
 .env.example             Mẫu cấu hình Compose
 global.json              SDK .NET

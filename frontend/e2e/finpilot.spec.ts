@@ -108,8 +108,8 @@ test.describe('FinPilot MVP Core E2E Tests', () => {
               entityType: 'obligation',
               entityId: '00000000-0000-0000-0000-000000000002',
               summary: 'Thêm hoặc cập nhật khoản thu–chi',
-              beforeJson: null,
-              afterJson: JSON.stringify({ label: 'Nhập áo len', amount: '20000000' }),
+              beforeJson: JSON.stringify({ obligation: { label: 'Nhập áo len', direction: 'Out', amount: '15000000', date: '2026-11-10' } }),
+              afterJson: JSON.stringify({ obligation: { label: 'Nhập áo len', direction: 'Out', amount: '20000000', date: '2026-11-10' } }),
             },
           ],
           total: 1,
@@ -121,6 +121,12 @@ test.describe('FinPilot MVP Core E2E Tests', () => {
 
     await page.goto('/#lich-su')
     await expect(page.locator('text=Lịch sử thay đổi').first()).toBeVisible()
-    await expect(page.locator('text=Thêm hoặc cập nhật khoản thu–chi').first()).toBeVisible()
+    await expect(page.getByText('Khoản thu–chi · Nhập áo len')).toBeVisible()
+    await expect(page.getByRole('list', { name: 'Các thay đổi' }).getByText('Thêm / sửa')).toBeVisible()
+
+    await page.getByRole('button', { name: 'Xem thay đổi' }).click()
+    const row = page.getByRole('dialog').getByRole('row', { name: /Số tiền/ })
+    await expect(row).toContainText('15.000.000')
+    await expect(row).toContainText('20.000.000')
   })
 })

@@ -1,64 +1,48 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Badge } from '@astryxdesign/core/Badge'
 import { Button } from '@astryxdesign/core/Button'
-import { ChevronLeft, ChevronRight, Clock, FileText, Filter, RefreshCw } from 'lucide-react'
-import { ErrorState, Loading, PageHeader, Panel } from '@/components/page'
+import { Collapsible } from '@astryxdesign/core/Collapsible'
+import { Dialog, DialogHeader } from '@astryxdesign/core/Dialog'
+import { Icon } from '@astryxdesign/core/Icon'
+import { ChevronLeft, ChevronRight, History, RefreshCw } from 'lucide-react'
+import { Select } from '@/components/fields'
+import { EmptyState, ErrorState, Loading, PageHeader, Panel } from '@/components/page'
 import { fetchAudit } from '@/lib/api'
+import { ACTION_LABELS, ENTITY_LABELS, actionLabel, actionTone, auditChanges, auditSubject, entityLabel, prettyJson } from '@/lib/audit'
 import type { AuditItem } from '@/lib/types'
 
-const ENTITY_OPTIONS = [
-  { value: '', label: 'Tất cả loại đối tượng' },
-  { value: 'obligation', label: 'Khoản thu–chi' },
-  { value: 'snapshot', label: 'Số dư chốt' },
-  { value: 'scenario', label: 'Kịch bản' },
-  { value: 'import', label: 'Nhập file' },
-  { value: 'product', label: 'Sản phẩm' },
-  { value: 'stock-document', label: 'Phiếu kho' },
-  { value: 'shop', label: 'Cửa hàng' },
-]
+const PAGE_SIZE = 15
 
-const ACTION_OPTIONS = [
-  { value: '', label: 'Tất cả hành động' },
-  { value: 'create', label: 'Tạo mới' },
-  { value: 'upsert', label: 'Thêm / Cập nhật' },
-  { value: 'remove', label: 'Xóa' },
-  { value: 'balance', label: 'Cập nhật số dư' },
-  { value: 'import', label: 'Nhập theo đợt' },
-  { value: 'replace', label: 'Thay thế dữ liệu' },
-]
+const when = new Intl.DateTimeFormat('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })
 
-function actionBadgeVariant(action: string): 'success' | 'warning' | 'error' | 'neutral' {
-  switch (action.toLowerCase()) {
-    case 'create':
-    case 'upsert':
-    case 'import':
-      return 'success'
-    case 'remove':
-      return 'error'
-    case 'balance':
-    case 'replace':
-      return 'warning'
-    default:
-      return 'neutral'
-  }
+function formatWhen(iso: string): string {
+  const d = new Date(iso)
+  return Number.isNaN(d.getTime()) ? iso : when.format(d)
+}
+
+/** "Khoản thu–chi · Nhập hàng Tết", or the server's sentence when the payload names nothing. */
+function headline(item: AuditItem): string {
+  const subject = auditSubject(item)
+  if (!subject) return item.summary
+  // A stock document's name already says which kind of phiếu it is.
+  return item.entityType === 'stock-document' ? subject : `${entityLabel(item.entityType)} · ${subject}`
 }
 
 export function AuditHistoryScreen() {
   const [items, setItems] = useState<AuditItem[]>([])
   const [total, setTotal] = useState(0)
   const [page, setPage] = useState(1)
-  const pageSize = 15
   const [entityType, setEntityType] = useState('')
   const [action, setAction] = useState('')
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
-  const [selectedItem, setSelectedItem] = useState<AuditItem | null>(null)
+  const [selected, setSelected] = useState<AuditItem | null>(null)
 
   const load = useCallback(async () => {
     setLoading(true)
     setError(null)
     try {
-      const res = await fetchAudit({ page, pageSize, entityType: entityType || undefined, action: action || undefined })
+      const res = await fetchAudit({ page, pageSize: PAGE_SIZE, entityType: entityType || undefined, action: action || undefined })
       setItems(res.items)
       setTotal(res.total)
     } catch (e) {
@@ -66,191 +50,220 @@ export function AuditHistoryScreen() {
     } finally {
       setLoading(false)
     }
-  }, [page, pageSize, entityType, action])
+  }, [page, entityType, action])
 
   useEffect(() => {
     void load()
   }, [load])
 
-  const totalPages = Math.max(1, Math.ceil(total / pageSize))
+  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE))
+  const filtered = Boolean(entityType || action)
+
+  const filters = (
+    <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:items-center">
+      <Select
+        aria-label="Lọc theo loại"
+        value={entityType}
+        onChange={(e) => {
+          setEntityType(e.target.value)
+          setPage(1)
+        }}
+        className="min-w-0 sm:w-auto"
+      >
+        <option value="">Mọi loại</option>
+        {Object.entries(ENTITY_LABELS).map(([value, label]) => (
+          <option key={value} value={value}>
+            {label}
+          </option>
+        ))}
+      </Select>
+      <Select
+        aria-label="Lọc theo thao tác"
+        value={action}
+        onChange={(e) => {
+          setAction(e.target.value)
+          setPage(1)
+        }}
+        className="min-w-0 sm:w-auto"
+      >
+        <option value="">Mọi thao tác</option>
+        {Object.entries(ACTION_LABELS).map(([value, label]) => (
+          <option key={value} value={value}>
+            {label}
+          </option>
+        ))}
+      </Select>
+      {filtered && (
+        <Button
+          size="sm"
+          variant="ghost"
+          className="col-span-2 justify-self-start"
+          label="Bỏ lọc"
+          onClick={() => {
+            setEntityType('')
+            setAction('')
+            setPage(1)
+          }}
+        />
+      )}
+    </div>
+  )
 
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-6">
       <PageHeader
         title="Lịch sử thay đổi"
-        actions={
-          <Button variant="secondary" size="sm" icon={<RefreshCw className="size-4" />} label="Làm mới" onClick={() => void load()} />
-        }
+        actions={<Button variant="secondary" size="sm" icon={<Icon icon={RefreshCw} />} label="Làm mới" onClick={() => void load()} />}
       />
-
-      <Panel title="Bộ lọc tìm kiếm">
-        <div className="flex flex-wrap items-center gap-3">
-          <div className="flex items-center gap-1.5 text-sm text-secondary">
-            <Filter className="size-4" />
-            <span>Lọc:</span>
-          </div>
-
-          <select
-            aria-label="Lọc theo loại đối tượng"
-            value={entityType}
-            onChange={(e) => {
-              setEntityType(e.target.value)
-              setPage(1)
-            }}
-            className="rounded border bg-background px-3 py-1.5 text-sm font-medium"
-          >
-            {ENTITY_OPTIONS.map((opt) => (
-              <option key={opt.value} value={opt.value}>
-                {opt.label}
-              </option>
-            ))}
-          </select>
-
-          <select
-            aria-label="Lọc theo hành động"
-            value={action}
-            onChange={(e) => {
-              setAction(e.target.value)
-              setPage(1)
-            }}
-            className="rounded border bg-background px-3 py-1.5 text-sm font-medium"
-          >
-            {ACTION_OPTIONS.map((opt) => (
-              <option key={opt.value} value={opt.value}>
-                {opt.label}
-              </option>
-            ))}
-          </select>
-
-          {(entityType || action) && (
-            <Button
-              size="sm"
-              variant="ghost"
-              label="Bỏ lọc"
-              onClick={() => {
-                setEntityType('')
-                setAction('')
-                setPage(1)
-              }}
-            />
-          )}
-        </div>
-      </Panel>
 
       {error ? (
         <ErrorState title="Chưa tải được lịch sử" description={error} onRetry={() => void load()} />
-      ) : loading ? (
-        <Loading>Đang tải nhật ký thay đổi…</Loading>
-      ) : items.length === 0 ? (
-        <Panel>
-          <div className="grid place-items-center gap-2 py-12 text-center text-secondary">
-            <Clock className="size-10 stroke-1" />
-            <p className="font-semibold text-primary">Chưa có bản ghi lịch sử nào</p>
-            <p className="text-sm">Mọi thao tác thay đổi số dư, nghĩa vụ thu–chi, kịch bản hoặc import sẽ được ghi lại tại đây.</p>
-          </div>
-        </Panel>
       ) : (
-        <Panel flush title={`Nhật ký hoạt động (${total} sự kiện)`}>
-          <div className="divide-y border-t">
-            {items.map((item) => (
-              <div key={item.id} className="grid gap-2 p-4 sm:flex sm:items-center sm:justify-between sm:px-5 hover:bg-muted/30">
-                <div className="grid gap-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="num text-xs text-secondary">{new Date(item.occurredAt).toLocaleString('vi-VN')}</span>
-                    <Badge variant={actionBadgeVariant(item.action)} label={item.action} />
-                    <span className="text-xs font-semibold text-secondary uppercase tracking-wider">{item.entityType}</span>
+        <Panel flush title={loading ? 'Nhật ký' : `Nhật ký · ${total} thay đổi`} action={filters}>
+          {loading ? (
+            <Loading>Đang tải nhật ký thay đổi…</Loading>
+          ) : items.length === 0 ? (
+            <EmptyState
+              bare
+              className="py-10"
+              icon={<Icon icon={History} />}
+              title={filtered ? 'Không có thay đổi nào khớp bộ lọc' : 'Mỗi lần sửa số dư, khoản thu–chi, kịch bản, kho hay nhập file sẽ hiện ở đây'}
+            />
+          ) : (
+            <>
+              <ol aria-label="Các thay đổi" className="divide-y border-t">
+                {items.map((item) => (
+                  <li key={item.id}>
+                    <button
+                      type="button"
+                      onClick={() => setSelected(item)}
+                      className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-accent-muted focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--color-accent)] sm:px-5"
+                    >
+                      <span className="grid min-w-0 gap-1">
+                        <span className="break-words font-semibold text-primary">{headline(item)}</span>
+                        <span className="flex flex-wrap items-center gap-2 text-xs text-secondary">
+                          <Badge variant={actionTone(item.action)} label={actionLabel(item.action)} />
+                          <span className="num">{formatWhen(item.occurredAt)}</span>
+                        </span>
+                      </span>
+                      <span className="flex shrink-0 items-center gap-1 text-sm font-semibold text-secondary">
+                        <span className="sr-only sm:not-sr-only">Xem thay đổi</span>
+                        <Icon icon={ChevronRight} />
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ol>
+
+              {totalPages > 1 && (
+                <div className="flex flex-wrap items-center justify-between gap-3 border-t px-4 py-3 sm:px-5">
+                  <p className="text-xs text-secondary">
+                    Trang <span className="font-semibold text-primary">{page}</span> / {totalPages}
+                  </p>
+                  <div className="flex items-center gap-2">
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      label="Trang trước"
+                      icon={<Icon icon={ChevronLeft} />}
+                      isDisabled={page <= 1}
+                      onClick={() => setPage((p) => Math.max(1, p - 1))}
+                    />
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      label="Trang sau"
+                      icon={<Icon icon={ChevronRight} />}
+                      isDisabled={page >= totalPages}
+                      onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                    />
                   </div>
-                  <p className="text-sm font-medium text-primary">{item.summary}</p>
-                </div>
-
-                <div className="flex shrink-0 items-center gap-2">
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    icon={<FileText className="size-3.5" />}
-                    label="Chi tiết"
-                    onClick={() => setSelectedItem(item)}
-                  />
-                </div>
-              </div>
-            ))}
-          </div>
-
-          <div className="flex flex-wrap items-center justify-between gap-3 border-t px-4 py-3 sm:px-5">
-            <p className="text-xs text-secondary">
-              Trang <span className="font-semibold text-primary">{page}</span> / {totalPages} (tổng số {total} bản ghi)
-            </p>
-
-            <div className="flex items-center gap-2">
-              <Button
-                size="sm"
-                variant="secondary"
-                label="Trang trước"
-                icon={<ChevronLeft className="size-4" />}
-                isDisabled={page <= 1}
-                onClick={() => setPage((p) => Math.max(1, p - 1))}
-              />
-              <Button
-                size="sm"
-                variant="secondary"
-                label="Trang sau"
-                icon={<ChevronRight className="size-4" />}
-                isDisabled={page >= totalPages}
-                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-              />
-            </div>
-          </div>
-        </Panel>
-      )}
-
-      {selectedItem && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="flex max-h-[85vh] w-full max-w-2xl flex-col rounded-xl border bg-surface shadow-2xl">
-            <div className="flex items-center justify-between border-b px-5 py-3.5">
-              <h3 className="font-semibold text-primary">Chi tiết thay đổi #{selectedItem.id.slice(0, 8)}</h3>
-              <Button size="sm" variant="ghost" label="Đóng" onClick={() => setSelectedItem(null)} />
-            </div>
-
-            <div className="flex-1 space-y-4 overflow-y-auto p-5 text-sm">
-              <div className="grid grid-cols-2 gap-2 text-xs">
-                <div>
-                  <span className="text-secondary">Thời điểm:</span>{' '}
-                  <span className="font-semibold">{new Date(selectedItem.occurredAt).toLocaleString('vi-VN')}</span>
-                </div>
-                <div>
-                  <span className="text-secondary">Hành động:</span> <span className="font-semibold">{selectedItem.action}</span>
-                </div>
-                <div>
-                  <span className="text-secondary">Đối tượng:</span> <span className="font-semibold">{selectedItem.entityType}</span>
-                </div>
-                <div>
-                  <span className="text-secondary">Entity ID:</span> <span className="num break-all">{selectedItem.entityId}</span>
-                </div>
-              </div>
-
-              {selectedItem.beforeJson && (
-                <div>
-                  <p className="mb-1 text-xs font-semibold text-secondary">Trước thay đổi:</p>
-                  <pre className="max-h-48 overflow-auto rounded bg-muted p-2.5 text-xs text-primary">
-                    {JSON.stringify(JSON.parse(selectedItem.beforeJson), null, 2)}
-                  </pre>
                 </div>
               )}
-
-              <div>
-                <p className="mb-1 text-xs font-semibold text-secondary">Sau thay đổi:</p>
-                <pre className="max-h-48 overflow-auto rounded bg-muted p-2.5 text-xs text-primary">
-                  {JSON.stringify(JSON.parse(selectedItem.afterJson), null, 2)}
-                </pre>
-              </div>
-            </div>
-
-            <div className="border-t px-5 py-3 text-right">
-              <Button size="sm" variant="primary" label="Xong" onClick={() => setSelectedItem(null)} />
-            </div>
-          </div>
-        </div>
+            </>
+          )}
+        </Panel>
       )}
+
+      <AuditDetail item={selected} onClose={() => setSelected(null)} />
     </div>
+  )
+}
+
+function AuditDetail({ item, onClose }: { item: AuditItem | null; onClose: () => void }) {
+  const [rawOpen, setRawOpen] = useState(false)
+  const changes = item ? auditChanges(item) : []
+  const before = item ? prettyJson(item.beforeJson) : null
+  const after = item ? prettyJson(item.afterJson) : null
+
+  return (
+    <Dialog
+      isOpen={item !== null}
+      onOpenChange={(open) => {
+        if (!open) {
+          setRawOpen(false)
+          onClose()
+        }
+      }}
+      width={560}
+    >
+      {item && (
+        <>
+          <DialogHeader title={headline(item)} subtitle={`${actionLabel(item.action)} · ${formatWhen(item.occurredAt)}`} onOpenChange={() => onClose()} />
+          <div className="grid gap-4 p-4 sm:p-5">
+            {changes.length > 0 ? (
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="text-left text-xs text-secondary">
+                    <th scope="col" className="pb-2 font-medium">
+                      Mục
+                    </th>
+                    <th scope="col" className="pb-2 font-medium">
+                      Trước
+                    </th>
+                    <th scope="col" className="pb-2 font-medium">
+                      Sau
+                    </th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y">
+                  {changes.map((c) => (
+                    <tr key={c.label} className="align-top">
+                      <th scope="row" className="py-2 pr-3 text-left font-medium text-secondary">
+                        {c.label}
+                      </th>
+                      <td className="num break-words py-2 pr-3 text-secondary">{c.before}</td>
+                      <td className="num break-words py-2 font-semibold text-primary">{c.after}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            ) : (
+              <p className="text-sm text-secondary">Không có thông tin nào thay đổi mà ứng dụng hiển thị được. Xem dữ liệu gốc bên dưới.</p>
+            )}
+
+            <Collapsible
+              isOpen={rawOpen}
+              onOpenChange={setRawOpen}
+              chevronPosition="start"
+              trigger={<span className="text-sm font-semibold text-secondary">Dữ liệu gốc</span>}
+            >
+              <div className="grid gap-3 pt-2">
+                {before && (
+                  <pre className="max-h-48 overflow-auto rounded bg-muted p-3 text-xs text-primary" aria-label="Trước thay đổi">
+                    {before}
+                  </pre>
+                )}
+                {after && (
+                  <pre className="max-h-48 overflow-auto rounded bg-muted p-3 text-xs text-primary" aria-label="Sau thay đổi">
+                    {after}
+                  </pre>
+                )}
+              </div>
+            </Collapsible>
+          </div>
+        </>
+      )}
+    </Dialog>
   )
 }

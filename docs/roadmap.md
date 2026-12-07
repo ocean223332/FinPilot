@@ -15,13 +15,13 @@ Nguồn: `FinPilot_MVP_Project_Plan.xlsm` (Sprint Plan, Backlog, Setup Checklist
 
 ## Backlog và trạng thái
 
-Trạng thái đối chiếu với code và bản production ngày 2026-10-23. File plan trên Drive vẫn ghi tất cả "Not Started"; nên cập nhật theo bảng này.
+Trạng thái đối chiếu với code ngày 2026-12-07 (production kiểm tra lần cuối 2026-10-23). File plan trên Drive vẫn ghi tất cả "Not Started"; nên cập nhật theo bảng này.
 
 | ID | Việc | Trạng thái |
 |---|---|---|
 | F01 | Phỏng vấn shop mục tiêu | Một phần: 2 hồ sơ phỏng vấn + khảo sát (xem [research.md](research.md)) |
 | F02 | Quy tắc ngày chốt, thanh toán một phần, quá hạn | Xong trên giấy (spec); engine đã xử lý quá hạn |
-| F03 | Wireframe | Chưa có file riêng; 4 màn hình demo đã dựng (Lịch thu–chi, Dự báo, Kịch bản, Nhập từ file) |
+| F03 | Wireframe | Chưa có file riêng; đã dựng 7 màn hình: Lịch thu–chi, Dự báo, Kịch bản, Nhập từ file, Lịch sử thay đổi, Kho hàng, Doanh thu |
 | F04 | Repo, .NET 10, React/Vite/TS, CI | Xong |
 | F05 | Identity + thiết kế 9 bảng | Xong: migration `ServerShopPersistence`; khác biệt so với SQL tham chiếu ghi ở [database/README.md](../database/README.md) |
 | F06 | Ca tham chiếu, mẫu CSV/XLSX | Xong: ca tham chiếu đã thành test; mẫu CSV/XLSX tải từ `GET /api/import/template` |
@@ -30,21 +30,24 @@ Trạng thái đối chiếu với code và bản production ngày 2026-10-23. F
 | F09–F11 | Snapshot, nghĩa vụ, form lưu dữ liệu | Xong: lưu ở server (PostgreSQL) |
 | F12 | Engine dự báo C# thuần + test | Xong: `CashForecaster`, 6 test nghiệm thu |
 | F13 | API dự báo + biểu đồ | Một phần: `POST /api/forecast/preview` không lưu trạng thái, biểu đồ và bảng 56 ngày |
-| F14–F20 | Thanh toán thực tế, VOID, audit, import | Xong: thanh toán một phần, VOID, audit log, import CSV/XLSX commit nguyên tử, chặn nhập lại cùng file. Audit log mới được ghi, chưa có API/màn xem lịch sử thay đổi |
+| F14–F20 | Thanh toán thực tế, VOID, audit, import | Xong: thanh toán một phần, VOID, audit log, import CSV/XLSX commit nguyên tử, chặn nhập lại cùng file, sửa/loại dòng ngay trong xem trước. Xem audit qua `GET /api/shop/audit` và màn Lịch sử thay đổi (phân trang, lọc) |
 | F21–F25 | Kịch bản và so sánh | Xong: tạo, lưu ở server, so sánh nhiều kịch bản với hiện tại, báo cần tính lại khi dữ liệu đổi |
-| F26–F31 | Bảo mật, QA, triển khai, sao lưu | Một phần: test tích hợp cách ly shop và CSRF trên PostgreSQL thật; đã triển khai HTTPS (Vercel + Render + Supabase) và kiểm tra luồng chính trên production; workflow sao lưu mã hóa hằng đêm đã cấu hình, mới thử khôi phục trên máy cục bộ. Chưa có: Playwright trong repo, giới hạn tần suất/khóa tạm đăng nhập, diễn tập khôi phục từ artifact GitHub |
+| F26–F31 | Bảo mật, QA, triển khai, sao lưu | Một phần: test tích hợp cách ly shop và CSRF trên PostgreSQL thật; đã triển khai HTTPS (Vercel + Render + Supabase) và kiểm tra luồng chính trên production; workflow sao lưu mã hóa hằng đêm đã cấu hình, mới thử khôi phục trên máy cục bộ; giới hạn 10 yêu cầu/phút/IP cho `/api/auth/*` và khóa tài khoản 15 phút sau 5 lần sai; Playwright có 5 test trong `frontend/e2e` (giả lập API bằng `page.route`, chạy `npm run test:e2e`). Chưa có: Playwright chạy trong CI với API + database thật, test tự động cho giới hạn đăng nhập và API audit, diễn tập khôi phục từ artifact GitHub |
 | F32–F37 | Pilot, sửa lỗi, release, roadmap | Chưa |
 
-Ngoài backlog: trang giới thiệu cho khách chưa đăng nhập ở `/` (`frontend/src/screens/landing`), có nút chuyển Việt/Anh.
+Ngoài backlog:
+
+- Trang giới thiệu cho khách chưa đăng nhập ở `/` (`frontend/src/screens/landing`), có nút chuyển Việt/Anh và bảng giá theo các gói CP3.
+- **Kho hàng và Doanh thu** (migration `InventoryAndRevenue`): sản phẩm, chứng từ nhập/bán/xuất/kiểm kê, tồn và giá vốn bình quân; chứng từ nhập/bán tự sinh khoản chi/thu trong lịch thu–chi; báo cáo doanh thu, giá vốn, lãi gộp theo ngày/tuần/tháng và theo sản phẩm. Chi tiết dữ liệu ở [database/README.md](../database/README.md).
 
 ## Đề xuất sau thử nghiệm tuần 6
 
-Từ thử nghiệm mô phỏng 25 persona ngày 2026-10-25 (xem [week6-feedback.md](week6-feedback.md#thử-nghiệm-mô-phỏng-25-persona)). Số đếm là số phiên gặp vấn đề, không phải số người thật yêu cầu; cần kiểm chứng với shop thật trước khi làm. Chưa làm mục nào.
+Từ thử nghiệm mô phỏng 25 persona ngày 2026-10-25 (xem [week6-feedback.md](week6-feedback.md#thử-nghiệm-mô-phỏng-25-persona)). Số đếm là số phiên gặp vấn đề, không phải số người thật yêu cầu; cần kiểm chứng với shop thật trước khi làm. Đã làm hai mục trong phạm vi MVP (sửa dòng lỗi khi nhập file, nhập nhanh nhiều khoản); các mục còn lại chưa làm.
 
 | Đề xuất | Lý do | Phiên gặp | Ghi chú phạm vi |
 |---|---|---|---|
-| Sửa dòng lỗi ngay trong bước xem trước khi nhập file | Hiện phải sửa file Excel rồi tải lên lại | 11/25 (7 shop, 4 doanh nghiệp) | Trong phạm vi MVP |
-| Nhập nhanh nhiều khoản liên tiếp | Mỗi khoản phải điền lại cả form | 14/25 | Trong phạm vi MVP |
+| Sửa dòng lỗi ngay trong bước xem trước khi nhập file | Phải sửa file Excel rồi tải lên lại | 11/25 (7 shop, 4 doanh nghiệp) | Trong phạm vi MVP. **Đã làm**: sửa hoặc loại từng dòng trong xem trước |
+| Nhập nhanh nhiều khoản liên tiếp | Mỗi khoản phải điền lại cả form | 14/25 | Trong phạm vi MVP. **Đã làm**: nút "Lưu & thêm tiếp" |
 | Lấy khoản thu–chi từ phần mềm đang dùng (MISA, Sapo, KiotViet) | Phải chuẩn bị lại lịch thu–chi, đối chiếu tay | 10/25 (5 shop, 5/5 doanh nghiệp) | Tích hợp: ngoài MVP; trước mắt có thể là mẫu import khớp file xuất của các phần mềm này |
 | Phân quyền cho kế toán, nhiều người dùng một shop | Chủ và kế toán không chia việc được | 5/5 doanh nghiệp | Ngoài MVP (mỗi tài khoản một shop) |
 | Tách theo cơ sở/chi nhánh | Doanh nghiệp nhiều cửa hàng không xem riêng được | 5/5 doanh nghiệp | Ngoài MVP |

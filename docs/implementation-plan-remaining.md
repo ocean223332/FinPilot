@@ -1,6 +1,6 @@
 # Kế hoạch triển khai phần còn lại của FinPilot
 
-Ngày lập: 2026-10-28. Kế hoạch được đối chiếu giữa code hiện tại, [roadmap MVP](roadmap.md), [đặc tả sản phẩm](../../finpilot.doc) và [danh sách tính năng đã triển khai](features-implemented.md).
+Ngày lập: 2026-10-28; cập nhật trạng thái theo code ngày 2026-12-07. Kế hoạch được đối chiếu giữa code hiện tại, [roadmap MVP](roadmap.md), [đặc tả sản phẩm](../../finpilot.doc) và [danh sách tính năng đã triển khai](features-implemented.md).
 
 ## Mục tiêu và nguyên tắc
 
@@ -15,12 +15,13 @@ Roadmap ghi một số hạng mục là “một phần” hoặc “chưa”, n
 - Engine và API preview dự báo; màn dự báo, biểu đồ/bảng ngày.
 - Lưu và so sánh kịch bản; import CSV/XLSX có xem trước và commit chống trùng file.
 - Triển khai production và workflow sao lưu mã hóa đã cấu hình.
+- Kho hàng (sản phẩm, chứng từ nhập/bán/xuất/kiểm kê, liên kết sang lịch thu–chi) và báo cáo doanh thu. Phần này được làm ngoài kế hoạch dưới đây.
 
 ## Lộ trình đề xuất
 
 ### Giai đoạn 1 — Khép kín các luồng dữ liệu MVP
 
-**1. Chỉnh sửa dòng lỗi ngay trong preview import** — Ưu tiên cao
+**1. Chỉnh sửa dòng lỗi ngay trong preview import** — Ưu tiên cao — **Đã làm**: sửa/loại từng dòng trong `ImportPreviewRow`
 
 - Cho sửa các trường hợp lệ ở từng dòng preview; giữ thông báo lỗi và kiểm tra lại ngay khi sửa.
 - Chỉ cho commit khi tất cả dòng được sửa hợp lệ hoặc người dùng chủ động loại dòng khỏi batch; xác nhận số dòng sẽ nhập/bỏ.
@@ -28,13 +29,13 @@ Roadmap ghi một số hạng mục là “một phần” hoặc “chưa”, n
 - Hoàn thiện trạng thái loading/lỗi và khả năng tiếp cận bàn phím trên màn hình import.
 - Nghiệm thu: một dòng sai có thể sửa và commit mà không tải file lên lần nữa; batch có lỗi chưa xử lý không ghi bất kỳ dữ liệu nào; upload lại cùng file vẫn được cảnh báo/trả lỗi trùng như hiện tại.
 
-**2. Nhập nhanh nhiều khoản liên tiếp** — Ưu tiên cao
+**2. Nhập nhanh nhiều khoản liên tiếp** — Ưu tiên cao — **Đã làm**: nút "Lưu & thêm tiếp" trong `ObligationForm`
 
 - Thêm chế độ “lưu và thêm khoản tiếp”; giữ lại các giá trị dùng chung hợp lý (loại thu/chi, trạng thái hoặc ngày nếu người dùng chọn), tạo ID mới cho mỗi khoản.
 - Sau khi lưu, cập nhật lịch và dự báo qua cơ chế lưu hiện có; hiển thị lỗi theo khoản và không mất dữ liệu form khi API thất bại.
 - Nghiệm thu: thêm liên tiếp nhiều khoản không phải mở lại form từ đầu; mỗi khoản được lưu đúng một lần và xuất hiện trong lịch/dự báo.
 
-**3. Tra cứu lịch sử thay đổi** — Ưu tiên cao
+**3. Tra cứu lịch sử thay đổi** — Ưu tiên cao — **Đã làm**: `GET /api/shop/audit` (phân trang, lọc theo loại đối tượng/hành động) và màn Lịch sử thay đổi. Còn thiếu test tích hợp cho API audit, nhất là cách ly giữa các shop
 
 - Thêm API đọc audit có phân trang, sắp xếp mới nhất trước và chỉ trả sự kiện thuộc shop hiện tại.
 - Chỉ trả thông tin cần cho người dùng: thời điểm, loại hành động, loại/ID bản ghi và bản tóm tắt trước/sau đã loại bỏ dữ liệu nhạy cảm.
@@ -44,14 +45,14 @@ Roadmap ghi một số hạng mục là “một phần” hoặc “chưa”, n
 
 ### Giai đoạn 2 — Bảo mật và kiểm thử hồi quy
 
-**4. Giới hạn thử đăng nhập và chống dò mật khẩu** — Ưu tiên cao
+**4. Giới hạn thử đăng nhập và chống dò mật khẩu** — Ưu tiên cao — **Một phần**: giới hạn 10 yêu cầu/phút/IP cho `/api/auth/*` (429), khóa tài khoản 15 phút sau 5 lần sai. Còn thiếu: bộ đếm dùng chung khi chạy nhiều instance (hiện lưu trong bộ nhớ), test tự động, log vận hành để phát hiện lạm dụng
 
 - Rà cấu hình Identity hiện tại; bổ sung giới hạn tần suất phù hợp cho login và luồng gửi email xác nhận/khôi phục mật khẩu.
 - Phản hồi lỗi không tiết lộ email có đăng ký hay không; không ghi mật khẩu, token hoặc link nhạy cảm vào log.
 - Xác định cách hoạt động sau nhiều lần sai, thời gian chờ và phản hồi API nhất quán; kiểm thử trường hợp hợp lệ không bị khóa nhầm.
 - Nghiệm thu: vượt ngưỡng bị giới hạn theo cấu hình; hành vi hoạt động trên nhiều instance production; có log vận hành an toàn để phát hiện lạm dụng.
 
-**5. Bổ sung kiểm thử trình duyệt Playwright** — Ưu tiên cao
+**5. Bổ sung kiểm thử trình duyệt Playwright** — Ưu tiên cao — **Một phần**: `frontend/e2e/finpilot.spec.ts` có 5 test (landing/đăng nhập, lịch + nhập liên tiếp + dự báo, import sửa/loại dòng, mở nhanh kịch bản, lịch sử thay đổi + bảng trước/sau) với API giả lập. Còn thiếu: chạy trong CI với API + PostgreSQL test thật và các luồng lỗi
 
 - Thiết lập project E2E trong frontend và cách chạy ổn định trong CI, dùng database test riêng.
 - Bao phủ luồng chính: đăng ký/đăng nhập, tạo shop, nhập số dư và nghĩa vụ, xem dự báo, tạo/so sánh kịch bản, preview/commit import, đăng xuất/khôi phục phiên.
@@ -92,11 +93,11 @@ Roadmap ghi một số hạng mục là “một phần” hoặc “chưa”, n
 
 | Thứ tự | Hạng mục | Phụ thuộc chính |
 |---|---|---|
-| 1 | Sửa dòng lỗi import trong preview | Hợp đồng import hiện tại |
-| 2 | Nhập nhanh nhiều khoản | Luồng lưu nghĩa vụ hiện tại |
-| 3 | API và UI audit history | Cấu trúc audit, kiểm tra cách ly shop |
-| 4 | Giới hạn đăng nhập | Cấu hình Identity và kiến trúc nhiều instance |
-| 5 | Playwright E2E | Môi trường API + PostgreSQL test ổn định |
+| 1 | ~~Sửa dòng lỗi import trong preview~~ (đã làm) | Hợp đồng import hiện tại |
+| 2 | ~~Nhập nhanh nhiều khoản~~ (đã làm) | Luồng lưu nghĩa vụ hiện tại |
+| 3 | API và UI audit history (đã làm, thiếu test) | Cấu trúc audit, kiểm tra cách ly shop |
+| 4 | Giới hạn đăng nhập (một phần) | Cấu hình Identity và kiến trúc nhiều instance |
+| 5 | Playwright E2E (một phần, chưa vào CI) | Môi trường API + PostgreSQL test ổn định |
 | 6 | Diễn tập khôi phục | Artifact backup và quyền truy cập bí mật vận hành |
 | 7 | Pilot, sửa lỗi, release | Hoàn tất các luồng ưu tiên và có shop tham gia |
 

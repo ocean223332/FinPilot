@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { Fragment, useRef, useState } from 'react'
 import type { DragEvent } from 'react'
 import { ArrowRight, Download, FileUp } from 'lucide-react'
 import { Banner } from '@astryxdesign/core/Banner'
@@ -30,6 +30,16 @@ function problemMessage(e: unknown): string {
   }
   return 'Không đọc được tệp này.'
 }
+
+/** The columns of the downloadable template, as the server reads them (ImportHeaders.cs, ImportRowValidator.cs). */
+const TEMPLATE_COLUMNS: { name: string; required: boolean; hint: string }[] = [
+  { name: 'Loại', required: true, hint: '“Thu” hoặc “Chi”' },
+  { name: 'Nội dung', required: true, hint: 'Ví dụ: Nhập hàng, Lương, Tiền sàn' },
+  { name: 'Số tiền', required: true, hint: 'Số nguyên VND, ví dụ 30000000 hoặc 30.000.000' },
+  { name: 'Ngày', required: true, hint: 'yyyy-mm-dd hoặc dd/mm/yyyy' },
+  { name: 'Đã thanh toán', required: false, hint: 'Phần đã trả hoặc đã nhận; để 0 nếu chưa' },
+  { name: 'Ghi chú', required: false, hint: 'Tối đa 500 ký tự' },
+]
 
 export function ImportScreen() {
   const { data, write, today } = useShop()
@@ -137,10 +147,25 @@ export function ImportScreen() {
       </Stepper>
 
       <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)]">
-        <Panel title="Lấy tệp mẫu" titleId="template-title">
+        <Panel title="Lấy tệp mẫu" titleId="template-title" bodyClassName="grid gap-4">
           <div className="flex flex-wrap gap-2">
             <Button label="Mẫu Excel (.xlsx)" icon={<Icon icon={Download} />} href={importTemplateUrl('xlsx')} {...({ download: true } as object)} />
             <Button variant="ghost" label="Mẫu CSV" icon={<Icon icon={Download} />} href={importTemplateUrl('csv')} {...({ download: true } as object)} />
+          </div>
+          <div className="grid gap-2">
+            <h3 className="text-sm font-bold">Mỗi dòng là một khoản, gồm các cột:</h3>
+            <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1.5 text-sm">
+              {TEMPLATE_COLUMNS.map((c) => (
+                <Fragment key={c.name}>
+                  <dt className="font-semibold">
+                    {c.name}
+                    {!c.required && <span className="block text-xs font-normal text-secondary">không bắt buộc</span>}
+                  </dt>
+                  <dd className="text-secondary">{c.hint}</dd>
+                </Fragment>
+              ))}
+            </dl>
+            <p className="text-xs text-secondary">Tên cột viết hoa hay thường, có dấu hay không đều được.</p>
           </div>
         </Panel>
 

@@ -112,7 +112,7 @@ export function AdjustmentForm({
             <MoneyInput id={f('amount')} value={amount} onValueChange={setAmount} error={shown.amount} />
           </Field>
           <Field id={f('date')} label={preset === 'add-in' ? 'Ngày tiền về' : 'Ngày chi'} error={shown.date}>
-            <DateInput id={f('date')} min={start} value={date} onChange={(e) => setDate(e.target.value)} invalid={Boolean(shown.date)} describedBy={`${f('date')}-error`} />
+            <DateInput id={f('date')} min={start} value={date} onValueChange={(v) => setDate(v)} invalid={Boolean(shown.date)} describedBy={`${f('date')}-error`} />
           </Field>
         </div>
       ) : (
@@ -129,7 +129,7 @@ export function AdjustmentForm({
 
       {(preset === 'later' || preset === 'late-receipt') && (
         <Field id={f('date')} label={wantsIn ? 'Giả sử tiền về ngày' : 'Ngày chi mới'} error={shown.date}>
-          <DateInput id={f('date')} value={date} onChange={(e) => setDate(e.target.value)} invalid={Boolean(shown.date)} describedBy={`${f('date')}-error`} />
+          <DateInput id={f('date')} value={date} onValueChange={(v) => setDate(v)} invalid={Boolean(shown.date)} describedBy={`${f('date')}-error`} />
         </Field>
       )}
       {preset === 'less' && (
@@ -143,7 +143,7 @@ export function AdjustmentForm({
             <MoneyInput id={f('amount')} value={amount} onValueChange={setAmount} error={shown.amount} />
           </Field>
           <Field id={f('date')} label="Đợt 1: ngày" error={shown.date}>
-            <DateInput id={f('date')} value={date} onChange={(e) => setDate(e.target.value)} invalid={Boolean(shown.date)} describedBy={`${f('date')}-error`} />
+            <DateInput id={f('date')} value={date} onValueChange={(v) => setDate(v)} invalid={Boolean(shown.date)} describedBy={`${f('date')}-error`} />
           </Field>
           <div className="min-w-0">
             <p className="mb-1.5 text-[length:var(--text-label-size)] font-medium text-secondary">Đợt 2: phần còn lại</p>
@@ -152,7 +152,7 @@ export function AdjustmentForm({
             </p>
           </div>
           <Field id={f('date2')} label="Đợt 2: ngày" error={shown.date2}>
-            <DateInput id={f('date2')} value={date2} onChange={(e) => setDate2(e.target.value)} invalid={Boolean(shown.date2)} describedBy={`${f('date2')}-error`} />
+            <DateInput id={f('date2')} value={date2} onValueChange={(v) => setDate2(v)} invalid={Boolean(shown.date2)} describedBy={`${f('date2')}-error`} />
           </Field>
         </div>
       )}

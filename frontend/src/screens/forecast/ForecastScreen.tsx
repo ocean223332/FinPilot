@@ -43,7 +43,7 @@ export function ForecastScreen() {
         <EmptyState
           icon={<LineChart />}
           title="Chưa có dữ liệu để dự báo"
-          action={<Button variant="primary" href="#lich" label="Nhập số dư hôm nay" endContent={<Icon icon={ArrowRight} />} />}
+          action={<Button variant="primary" href="#lich" label="Nhập số tiền đang có" endContent={<Icon icon={ArrowRight} />} />}
         />
       </div>
     )

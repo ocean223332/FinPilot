@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { ArrowRight, CalendarPlus, Plus, TriangleAlert } from 'lucide-react'
 import { BottomSheet } from '@astryxdesign/core/BottomSheet'
 import { Button } from '@astryxdesign/core/Button'
@@ -12,7 +12,10 @@ import { newId } from '@/lib/id'
 import { addMoney, isZero } from '@/lib/money'
 import { forecastStart, isOverdue, outstanding } from '@/lib/shop'
 import type { Obligation } from '@/lib/shop'
+import type { Repeat } from '@/lib/repeat'
+import type { Direction } from '@/lib/types'
 import { BalanceTicket } from './BalanceTicket'
+import { GettingStarted } from './GettingStarted'
 import { DateMark, ObligationEntry } from './ObligationEntry'
 import { ObligationForm } from './ObligationForm'
 
@@ -58,9 +61,12 @@ function Rows({ items, today, overdue = false }: { items: Obligation[]; today: s
 const COMPOSE_TITLE = 'Thêm khoản sắp thu / sắp chi'
 
 export function ScheduleScreen() {
-  const { data, write, today } = useShop()
+  const { data, write, refresh, today } = useShop()
   const [showDone, setShowDone] = useState(false)
   const [sheetOpen, setSheetOpen] = useState(false)
+  // What a getting-started step asked the form for; a new value remounts the form with it.
+  const [compose, setCompose] = useState<{ direction: Direction; repeat: Repeat; n: number }>({ direction: 'Out', repeat: 'none', n: 0 })
+  const composePanel = useRef<HTMLDivElement>(null)
   // Phones add through a bottom sheet; wider screens keep the form beside the list.
   const wide = useMediaQuery('(min-width: 64rem)')
   if (!data) return null
@@ -76,29 +82,48 @@ export function ScheduleScreen() {
 
   const form = balance && (
     <ObligationForm
-      initial={{ direction: 'Out', label: '', amount: '', date: start ?? today, note: '' }}
+      key={compose.n}
+      initial={{ direction: compose.direction, label: '', amount: '', date: start ?? today, note: '' }}
+      initialRepeat={compose.repeat}
       submitLabel="Thêm vào lịch"
       allowContinue={true}
+      allowRepeat={true}
       minDate={start ?? undefined}
-      onSubmit={async (d, keepOpen) => {
-        const ok = await write((r) =>
-          r.saveObligation({
-            id: newId(),
-            direction: d.direction as Obligation['direction'],
-            label: d.label,
-            amount: d.amount,
-            date: d.date,
-            note: d.note,
-            status: 'open',
-            payments: [],
-          }),
-        )
+      onSubmit={async (d, keepOpen, dates) => {
+        // One line per date: each repeat is its own obligation, paid, moved or deleted on its own.
+        const ok = await write(async (r) => {
+          let shop = null
+          for (const date of dates) {
+            shop = await r.saveObligation({
+              id: newId(),
+              direction: d.direction as Obligation['direction'],
+              label: d.label,
+              amount: d.amount,
+              date,
+              note: d.note,
+              status: 'open',
+              payments: [],
+            })
+          }
+          return shop!
+        })
+        // A failure part-way through a repeat leaves the earlier lines saved: show what is really there.
+        if (!ok && dates.length > 1) await refresh()
         if (ok && !keepOpen) setSheetOpen(false)
         return ok
       }}
     />
   )
   const phoneAdd = Boolean(balance) && !wide
+
+  function startAdding(direction: Direction, repeat: Repeat) {
+    setCompose((c) => ({ direction, repeat, n: c.n + 1 }))
+    if (!wide) return setSheetOpen(true)
+    requestAnimationFrame(() => {
+      composePanel.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+      composePanel.current?.querySelector<HTMLInputElement>('input[id$="-amount"]')?.focus()
+    })
+  }
 
   return (
     <div className="grid gap-5 lg:gap-6">
@@ -113,6 +138,8 @@ export function ScheduleScreen() {
           )
         }
       />
+
+      <GettingStarted onAdd={startAdding} />
 
       <BalanceTicket
         totalIn={addMoney('0', ...ins.map(outstanding))}
@@ -140,9 +167,11 @@ export function ScheduleScreen() {
 
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
         {wide && (
-          <Panel title={COMPOSE_TITLE} titleId="compose-title" className="lg:sticky lg:top-6 lg:col-start-2 lg:row-start-1">
-            {form || <p className="text-sm text-secondary">Lưu số dư ở trên trước.</p>}
-          </Panel>
+          <div ref={composePanel} className="lg:sticky lg:top-6 lg:col-start-2 lg:row-start-1">
+            <Panel title={COMPOSE_TITLE} titleId="compose-title">
+              {form || <p className="text-sm text-secondary">Lưu số tiền đang có ở trên trước.</p>}
+            </Panel>
+          </div>
         )}
 
         <Panel title="Sắp tới" titleId="ledger-title" flush className="lg:col-start-1 lg:row-start-1">

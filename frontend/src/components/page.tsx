@@ -10,13 +10,16 @@ import { Spinner } from '@astryxdesign/core/Spinner'
 import { cn } from '@/lib/utils'
 
 /** Screen title (focused on navigation) and the screen's main actions. No description line. */
-export function PageHeader({ title, actions }: { title: string; actions?: ReactNode }) {
+export function PageHeader({ title, description, actions }: { title: string; description?: ReactNode; actions?: ReactNode }) {
   return (
     <header className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
-      {/* tabIndex lets navigation move focus here. */}
-      <h1 id="screen-title" tabIndex={-1} className="page-title min-w-0 outline-none">
-        {title}
-      </h1>
+      <div className="min-w-0">
+        {/* tabIndex lets navigation move focus here. */}
+        <h1 id="screen-title" tabIndex={-1} className="page-title min-w-0 outline-none">
+          {title}
+        </h1>
+        {description && <p className="mt-1.5 max-w-[65ch] text-sm text-secondary">{description}</p>}
+      </div>
       {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
     </header>
   )

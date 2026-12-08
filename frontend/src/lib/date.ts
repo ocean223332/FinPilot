@@ -75,3 +75,24 @@ export function formatMonthYear(iso: IsoDate): string {
   const m = ISO_DATE.exec(iso)
   return m ? `${m[2]}/${m[1]}` : iso
 }
+
+const TYPED_DATE = /^(\d{1,2})[/.,\- ]+(\d{1,2})(?:[/.,\- ]+(\d{2}|\d{4}))?$/
+
+/**
+ * What an owner types in a date box, read day first as Vietnamese writes it: `25/12/2026`, `25/12/26`, `25/12` (this year),
+ * `25.12.2026`, `25122026`, `2512`, and also `2026-12-25`. Returns an ISO date, or null when it is not a real date.
+ */
+export function parseTypedDate(text: string, today: IsoDate): IsoDate | null {
+  const t = text.trim()
+  if (isValidIsoDate(t)) return t
+  const year = today.slice(0, 4)
+  let d: string, m: string, y: string | undefined
+  const typed = TYPED_DATE.exec(t)
+  if (typed) [, d, m, y] = typed
+  else if (/^\d{8}$/.test(t)) [d, m, y] = [t.slice(0, 2), t.slice(2, 4), t.slice(4)]
+  else if (/^\d{4}$/.test(t)) [d, m] = [t.slice(0, 2), t.slice(2)]
+  else return null
+  const fullYear = y === undefined ? year : y.length === 2 ? `20${y}` : y
+  const iso = `${fullYear}-${m.padStart(2, '0')}-${d.padStart(2, '0')}`
+  return isValidIsoDate(iso) ? iso : null
+}

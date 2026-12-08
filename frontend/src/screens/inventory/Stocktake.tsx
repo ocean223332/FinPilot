@@ -165,7 +165,7 @@ export function Stocktake({ initial, onSaved }: { initial?: StockDocument; onSav
       info={
         <>
           <Field id={`${uid}-date`} label="Ngày" error={showErrors ? dateError : undefined}>
-            <DateInput id={`${uid}-date`} value={date} max={today} onChange={(e) => setDate(e.target.value)} invalid={showErrors && Boolean(dateError)} describedBy={`${uid}-date-error`} />
+            <DateInput id={`${uid}-date`} value={date} max={today} onValueChange={(v) => setDate(v)} invalid={showErrors && Boolean(dateError)} describedBy={`${uid}-date-error`} />
           </Field>
           <div role="group" aria-label="Chọn nhanh ngày" className="-mt-2 flex flex-wrap gap-1.5">
             {dateShortcuts.map((s) => (

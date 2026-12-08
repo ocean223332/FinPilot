@@ -1,9 +1,10 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import type { ComponentProps, ReactNode } from 'react'
-import { ArrowDownLeft, ArrowUpRight, CircleX, Eye, EyeOff } from 'lucide-react'
+import { ArrowDownLeft, ArrowUpRight, CalendarDays, CircleX, Eye, EyeOff } from 'lucide-react'
 import { Icon } from '@astryxdesign/core/Icon'
 import { IconButton } from '@astryxdesign/core/IconButton'
 import { TextInput } from '@astryxdesign/core/TextInput'
+import { formatDate, isValidIsoDate, parseTypedDate, todayIso } from '@/lib/date'
 import { cn } from '@/lib/utils'
 import type { Direction } from '@/lib/types'
 
@@ -119,16 +120,95 @@ export function PasswordField({ id, label, hint, error, ...input }: { id: string
   )
 }
 
-/** Native date picker drawn as an Astryx input. */
-export function DateInput({ invalid, describedBy, className, ...props }: Omit<ComponentProps<'input'>, 'type'> & { invalid?: boolean; describedBy?: string }) {
+/**
+ * A date the way Vietnam writes it, dd/mm/yyyy, whatever language the browser is set to (a native date input shows
+ * mm/dd/yyyy on an English browser). The owner can type `25/12`, `25/12/2026`, `25122026`… or open the browser's own
+ * calendar from the button. `value` and `onValueChange` are ISO (`2026-12-25`); text that is not a real date reports ''.
+ */
+export function DateInput({
+  id,
+  value,
+  onValueChange,
+  min,
+  max,
+  invalid,
+  describedBy,
+  autoFocus,
+  className,
+}: {
+  id: string
+  value: string
+  onValueChange: (iso: string) => void
+  min?: string
+  max?: string
+  invalid?: boolean
+  describedBy?: string
+  autoFocus?: boolean
+  className?: string
+}) {
+  const picker = useRef<HTMLInputElement>(null)
+  const [text, setText] = useState(() => (isValidIsoDate(value) ? formatDate(value) : ''))
+  // What this field last reported: a different value came from outside (a shortcut chip, a reset) and replaces the text.
+  const [reported, setReported] = useState(value)
+  if (value !== reported) {
+    setReported(value)
+    setText(isValidIsoDate(value) ? formatDate(value) : '')
+  }
+
+  function report(iso: string) {
+    setReported(iso)
+    onValueChange(iso)
+  }
+
+  function openPicker() {
+    const el = picker.current
+    if (!el) return
+    try {
+      el.showPicker()
+    } catch {
+      el.focus()
+    }
+  }
+
   return (
-    <input
-      type="date"
-      aria-invalid={invalid || undefined}
-      aria-describedby={invalid ? describedBy : undefined}
-      className={cn('fp-input num', className)}
-      {...props}
-    />
+    <div className={cn('relative', className)}>
+      <input
+        id={id}
+        type="text"
+        inputMode="decimal"
+        autoComplete="off"
+        placeholder="dd/mm/yyyy"
+        autoFocus={autoFocus}
+        value={text}
+        onChange={(e) => {
+          setText(e.target.value)
+          report(parseTypedDate(e.target.value, todayIso()) ?? '')
+        }}
+        onBlur={() => {
+          if (isValidIsoDate(value)) setText(formatDate(value))
+        }}
+        aria-invalid={invalid || undefined}
+        aria-describedby={invalid ? describedBy : undefined}
+        className="fp-input num pr-12"
+      />
+      <input
+        ref={picker}
+        type="date"
+        tabIndex={-1}
+        aria-hidden="true"
+        value={isValidIsoDate(value) ? value : ''}
+        min={min}
+        max={max}
+        onChange={(e) => {
+          setText(isValidIsoDate(e.target.value) ? formatDate(e.target.value) : '')
+          report(e.target.value)
+        }}
+        className="pointer-events-none absolute bottom-0 right-0 h-px w-px opacity-0"
+      />
+      <span className="absolute inset-y-0 right-1 flex items-center">
+        <IconButton variant="ghost" label="Mở lịch chọn ngày" icon={<Icon icon={CalendarDays} />} onClick={openPicker} />
+      </span>
+    </div>
   )
 }
 

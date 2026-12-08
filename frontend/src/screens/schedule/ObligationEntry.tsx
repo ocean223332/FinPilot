@@ -86,7 +86,7 @@ function PaymentForm({ obligation, onDone }: { obligation: Obligation; onDone: (
           id={`${uid}-date`}
           value={date}
           max={today}
-          onChange={(e) => setDate(e.target.value)}
+          onValueChange={(v) => setDate(v)}
           invalid={showErrors && Boolean(errors.date)}
           describedBy={`${uid}-date-error`}
         />
@@ -115,7 +115,7 @@ function RescheduleForm({ minDate, onSave, onCancel }: { minDate?: string; onSav
       }}
     >
       <Field id={`${uid}-date`} label="Ngày dự kiến mới" error={error} className="w-48">
-        <DateInput id={`${uid}-date`} value={date} min={minDate} autoFocus onChange={(e) => setDate(e.target.value)} invalid={Boolean(error)} describedBy={`${uid}-date-error`} />
+        <DateInput id={`${uid}-date`} value={date} min={minDate} autoFocus onValueChange={(v) => setDate(v)} invalid={Boolean(error)} describedBy={`${uid}-date-error`} />
       </Field>
       <div className="flex gap-2 pt-7">
         <Button type="submit" variant="primary" size="lg" label="Lưu ngày mới" />

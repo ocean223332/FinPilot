@@ -3,8 +3,11 @@ import type { FormEvent } from 'react'
 import { useShop } from '@/app/use-shop'
 import { MoneyInput } from '@/components/MoneyInput'
 import { Button } from '@astryxdesign/core/Button'
-import { Chip, DateInput, DirectionToggle, Field, FieldLabel, TextField } from '@/components/fields'
-import { addDays, formatDayMonth, isValidIsoDate } from '@/lib/date'
+import { Chip, DateInput, DirectionToggle, Field, FieldLabel, Select, TextField } from '@/components/fields'
+import { addDays, formatDate, formatDayMonth, isValidIsoDate } from '@/lib/date'
+import { HORIZON_DAYS } from '@/lib/shop'
+import { MAX_REPEATS, REPEAT_LABELS, repeatDates } from '@/lib/repeat'
+import type { Repeat } from '@/lib/repeat'
 import { MAX_MONEY_DIGITS } from '@/lib/money'
 import { validateDraft } from '@/lib/shop'
 import type { ObligationDraft } from '@/lib/shop'
@@ -17,7 +20,8 @@ const NAME_CHIPS = {
 /**
  * One obligation: direction, amount, what it is and when. Amount first, with a 000 key, name chips and date
  * shortcuts so a phone user rarely types more than digits. Missing fields are errors, never zero.
- * Lays out in one column when narrow (side panel) and two when wide (inline edit).
+ * Lays out in one column when narrow (side panel) and two when wide (inline edit). With `allowRepeat` a line can repeat
+ * (weekly, fortnightly, monthly) up to an end date: `onSubmit` then gets every date, one line to save per date.
  */
 export function ObligationForm({
   initial,
@@ -26,23 +30,38 @@ export function ObligationForm({
   onCancel,
   minDate,
   allowContinue = false,
+  allowRepeat = false,
+  initialRepeat = 'none',
 }: {
   initial: ObligationDraft
   submitLabel: string
-  onSubmit: (draft: ObligationDraft, keepOpen?: boolean) => Promise<boolean>
+  onSubmit: (draft: ObligationDraft, keepOpen: boolean, dates: string[]) => Promise<boolean>
   onCancel?: () => void
   /** Dates before this are flagged (they would land before the forecast starts). */
   minDate?: string
   allowContinue?: boolean
+  allowRepeat?: boolean
+  initialRepeat?: Repeat
 }) {
   const { today } = useShop()
   const uid = useId()
   const [draft, setDraft] = useState(initial)
   const [showErrors, setShowErrors] = useState(false)
   const [lastSaved, setLastSaved] = useState<string | null>(null)
-  const errors = validateDraft(draft)
+  const [repeat, setRepeat] = useState<Repeat>(initialRepeat)
+  // Null means "to the end of the forecast": the end date follows the first date until the owner picks one.
+  const [until, setUntil] = useState<string | null>(null)
+  const repeating = allowRepeat && repeat !== 'none'
+  const defaultUntil = isValidIsoDate(draft.date) ? addDays(draft.date, HORIZON_DAYS - 1) : ''
+  const repeatUntil = until ?? defaultUntil
+  const dates = repeating ? repeatDates(draft.date, repeat, repeatUntil) : [draft.date]
+  const errors: Partial<Record<'direction' | 'label' | 'amount' | 'date' | 'until', string>> = validateDraft(draft)
   if (!errors.date && minDate && isValidIsoDate(draft.date) && draft.date < minDate) {
-    errors.date = `Ngày này đã tính trong số dư hiện có. Chọn từ ${formatDayMonth(minDate)} trở đi`
+    errors.date = `Ngày này đã nằm trong số tiền đang có. Chọn từ ${formatDayMonth(minDate)} trở đi`
+  }
+  if (repeating && !errors.date) {
+    if (!isValidIsoDate(repeatUntil)) errors.until = 'Chọn ngày lặp đến'
+    else if (repeatUntil < draft.date) errors.until = 'Ngày lặp đến phải sau ngày đầu tiên'
   }
   const visible = showErrors ? errors : {}
   const id = (name: string) => `${uid}-${name}`
@@ -60,10 +79,10 @@ export function ObligationForm({
       return
     }
     const savedLabel = draft.label.trim()
-    const success = await onSubmit({ ...draft, label: savedLabel, note: draft.note.trim() }, keepOpen)
+    const success = await onSubmit({ ...draft, label: savedLabel, note: draft.note.trim() }, keepOpen, dates)
     if (success) {
       if (keepOpen) {
-        setLastSaved(`Đã lưu “${savedLabel}”.`)
+        setLastSaved(dates.length > 1 ? `Đã lưu ${dates.length} lần “${savedLabel}”.` : `Đã lưu “${savedLabel}”.`)
         setDraft((prev) => ({
           ...prev,
           label: '',
@@ -76,6 +95,8 @@ export function ObligationForm({
         })
       } else {
         setDraft(initial)
+        setRepeat(initialRepeat)
+        setUntil(null)
         setShowErrors(false)
         setLastSaved(null)
       }
@@ -154,7 +175,7 @@ export function ObligationForm({
               id={id('date')}
               value={draft.date}
               min={minDate}
-              onChange={(e) => setDraft({ ...draft, date: e.target.value })}
+              onValueChange={(v) => setDraft({ ...draft, date: v })}
               invalid={Boolean(visible.date)}
               describedBy={`${id('date')}-error`}
             />
@@ -167,6 +188,39 @@ export function ObligationForm({
             ))}
           </div>
         </div>
+
+        {allowRepeat && (
+          <div className="grid min-w-0 gap-3 @xl:col-span-2 @xl:grid-cols-2">
+            <Field id={id('repeat')} label="Lặp lại">
+              <Select id={id('repeat')} value={repeat} onChange={(e) => setRepeat(e.target.value as Repeat)}>
+                {(Object.keys(REPEAT_LABELS) as Repeat[]).map((r) => (
+                  <option key={r} value={r}>
+                    {REPEAT_LABELS[r]}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+            {repeating && (
+              <Field id={id('until')} label="Lặp đến ngày" error={visible.until}>
+                <DateInput
+                  id={id('until')}
+                  value={repeatUntil}
+                  min={isValidIsoDate(draft.date) ? draft.date : undefined}
+                  onValueChange={(v) => setUntil(v)}
+                  invalid={Boolean(visible.until)}
+                  describedBy={`${id('until')}-error`}
+                />
+              </Field>
+            )}
+            {repeating && !errors.date && !errors.until && (
+              <p className="text-sm text-secondary @xl:col-span-2" aria-live="polite">
+                Sẽ thêm <strong className="num">{dates.length}</strong> khoản: {dates.slice(0, 4).map(formatDayMonth).join(', ')}
+                {dates.length > 4 && ` … ${formatDate(dates[dates.length - 1])}`}
+                {dates.length === MAX_REPEATS && ` (tối đa ${MAX_REPEATS} khoản một lần)`}. Mỗi khoản sửa hoặc xoá riêng được.
+              </p>
+            )}
+          </div>
+        )}
 
         <div className="min-w-0">
           <TextField id={id('note')} label="Ghi chú" isOptional value={draft.note} maxLength={500} autoComplete="off" onChange={(note) => setDraft({ ...draft, note })} />

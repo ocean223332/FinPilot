@@ -384,7 +384,7 @@ export function DesignSystemScreen() {
                     <MoneyInput id="ds-amount" value={amount} onValueChange={setAmount} />
                   </Field>
                   <Field id="ds-date" label="Ngày" error="Chọn từ 23/10 trở đi">
-                    <DateInput id="ds-date" value={date} onChange={(e) => setDate(e.target.value)} invalid describedBy="ds-date-error" />
+                    <DateInput id="ds-date" value={date} onValueChange={(v) => setDate(v)} invalid describedBy="ds-date-error" />
                   </Field>
                 </div>
                 <Field id="ds-select" label="Khoản">

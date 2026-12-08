@@ -82,6 +82,7 @@ Mỗi thay đổi một dòng, dẫn tới phản hồi gây ra nó.
 | 13 | Chạy thử nội bộ | Trình duyệt tiếng Anh hiện ngày tháng/ngày/năm | Ô ngày theo ngôn ngữ trình duyệt | Luôn dd/mm/yyyy; gõ được `25/12`, `25122026`, vẫn có nút mở lịch | `2dee17c` |
 | 14 | Chạy thử nội bộ | "Tính đến hết ngày" (mặc định hôm qua) khó hiểu | Hỏi ngày chốt số dư | Hỏi "Số tiền này đếm lúc nào?": sáng nay / tối nay / ngày khác, ghi rõ dự báo bắt đầu từ ngày nào | `2dee17c` |
 | 15 | Chạy thử nội bộ | Không rõ Kho hàng, Doanh thu có bắt buộc không | Không có giải thích | Đầu màn ghi "Không bắt buộc", nói phiếu trả/thu sau tự vào Lịch thu–chi | `2dee17c` |
+| 16 | Mô phỏng | Landing tiếng Anh nhiều ẩn dụ hàng không khó hiểu ("check the terrain", "cruising altitude") | Tiêu đề, mô tả và nút theo chủ đề máy bay | Câu thường, cùng ý với bản tiếng Việt; bản tiếng Việt bỏ nốt "hộp đen", "phi công", mức bay FL | `79eb45d` |
 
 ## Nháp trả lời form week 6
 

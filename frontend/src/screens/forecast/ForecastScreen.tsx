@@ -72,7 +72,7 @@ export function ForecastScreen() {
   const riskDays = result.days.filter((d) => d.hasIntradayTimingRisk)
   const shortDays = result.days.filter((d) => isNegative(d.closing)).length
   // Only a real schedule line can be split (not an actual payment already made).
-  const candidate = story ? (story.lead ?? story.triggers[0] ?? null) : null
+  const candidate = story ? (story.culprit ?? story.lead ?? story.triggers[0] ?? null) : null
   const splitTarget = candidate && data.obligations.some((o) => o.id === candidate.id) ? candidate : null
 
   return (

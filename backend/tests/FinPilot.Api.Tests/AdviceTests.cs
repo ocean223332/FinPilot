@@ -131,6 +131,59 @@ public sealed class AdviceTests
         Assert.Contains("Áo len còn 40", smaller.Reason);
     }
 
+    /// <summary>A dessert shop before Tết (18m): payroll tips it below zero on day 30, the 35m Tết order on day 33 digs 29m deep.</summary>
+    private static AdviceContext DessertShop() => Context(Shop(
+            Line("Tiền ShopeeFood về", "In", 9.5m * M, 4),
+            Line("Tiền ShopeeFood về", "In", 9.5m * M, 11),
+            Line("Tiền ShopeeFood về", "In", 9.5m * M, 18),
+            Line("Tiền ShopeeFood về", "In", 9.5m * M, 25),
+            Line("Tiền ShopeeFood về", "In", 9.5m * M, 32),
+            Line("Tiền ShopeeFood về", "In", 11m * M, 39),
+            Line("Tiền ShopeeFood về", "In", 12m * M, 46),
+            Line("Tiền ShopeeFood về", "In", 14m * M, 53),
+            Line("Tiền GrabFood về", "In", 4m * M, 7),
+            Line("Tiền GrabFood về", "In", 4m * M, 21),
+            Line("Tiền GrabFood về", "In", 4m * M, 35),
+            Line("Tiền GrabFood về", "In", 5m * M, 49),
+            Line("Nhập nguyên liệu tuần", "Out", 5.5m * M, 2),
+            Line("Nhập nguyên liệu tuần", "Out", 5.5m * M, 9),
+            Line("Nhập nguyên liệu tuần", "Out", 5.5m * M, 16),
+            Line("Nhập nguyên liệu tuần", "Out", 5.5m * M, 23),
+            Line("Nhập nguyên liệu tuần", "Out", 6m * M, 30),
+            Line("Nhập nguyên liệu tuần", "Out", 6m * M, 37),
+            Line("Nhập nguyên liệu tuần", "Out", 7m * M, 44),
+            Line("Nhập nguyên liệu tuần", "Out", 7m * M, 51),
+            Line("Cọc in ly, hộp logo Tết", "Out", 15m * M, 12),
+            Line("Điện nước tháng 12", "Out", 2.5m * M, 20),
+            Line("Thuê mặt bằng tháng 1", "Out", 8m * M, 24),
+            Line("Lương 2 nhân viên", "Out", 12m * M, 28),
+            Line("Nhập hàng Tết", "Out", 35m * M, 33),
+            Line("Điện nước tháng 1", "Out", 2.8m * M, 51),
+            Line("Thuê mặt bằng tháng 2", "Out", 8m * M, 55)) with { Balance = new BalanceInput { Amount = 18 * M, Cutoff = Cutoff } });
+
+    [Fact]
+    public void RulesLookAtTheBigPaymentThatDigsTheHoleAndSayHowMuchMoneyIsMissing()
+    {
+        var context = DessertShop();
+        Assert.Equal(Start.AddDays(30), context.Baseline.FirstShortageDate);
+        Assert.Equal(29 * M, context.Baseline.MaxShortage);
+
+        var options = AdviceChecker.Pick(context, RuleAdvisor.Build(context));
+
+        // The Tết order comes after the first short day but is now on the table.
+        Assert.Contains(options, o => o.Title.Contains("Nhập hàng Tết"));
+        // Nothing that moves or cuts a payment ends this one, so the missing money is named, and that does end it.
+        var more = Assert.Single(options, o => o.Adjustments.Any(a => a is AddAdjustment));
+        Assert.Equal("Cần thêm 29.000.000 ₫ trước " + Start.AddDays(30).ToString("dd/MM"), more.Title);
+        Assert.True(more.ResolvesShortage);
+        var add = Assert.IsType<AddAdjustment>(more.Adjustments.Single());
+        Assert.Equal(("In", 29 * M, Start.AddDays(29)), (add.Direction, add.Amount, add.Date));
+        Assert.Contains("vẫn thiếu 11.800.000 ₫", more.Reason);
+        // The other options do not claim more than they do.
+        Assert.All(options.Where(o => !o.ResolvesShortage), o => Assert.DoesNotContain("không âm tiền", o.Reason));
+        Assert.All(options.Where(o => o.Title.StartsWith("Dời “Nhập hàng Tết”")), o => Assert.Contains("đang thiếu tiền", o.Reason));
+    }
+
     [Fact]
     public void RulesNeverPushAPaymentMoreThanAMonthEvenIfOnlyThatWouldClearEverything()
     {

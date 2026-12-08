@@ -3,7 +3,7 @@ import { formatMoneyWords } from '@/lib/money'
 import type { Adjustment } from '@/lib/shop'
 import type { CashEvent } from '@/lib/types'
 
-export type PresetId = 'add' | 'less' | 'later' | 'split' | 'late-receipt' | 'exclude'
+export type PresetId = 'add' | 'add-in' | 'less' | 'later' | 'split' | 'late-receipt' | 'exclude'
 
 export const PRESETS: { id: PresetId; title: string; hint: string }[] = [
   { id: 'split', title: 'Chia đợt', hint: 'Trả một khoản chi làm hai lần' },
@@ -11,6 +11,7 @@ export const PRESETS: { id: PresetId; title: string; hint: string }[] = [
   { id: 'less', title: 'Nhập ít hơn', hint: 'Giảm số tiền một khoản chi' },
   { id: 'late-receipt', title: 'Tiền về trễ', hint: 'Giả sử một khoản thu về muộn' },
   { id: 'add', title: 'Thêm khoản nhập', hint: 'Một lô hàng chưa có trong lịch' },
+  { id: 'add-in', title: 'Thêm khoản thu', hint: 'Vay, khách đặt cọc, góp vốn' },
   { id: 'exclude', title: 'Bỏ một khoản', hint: 'Xem nếu không có khoản này' },
 ]
 

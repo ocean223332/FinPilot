@@ -49,7 +49,7 @@ export function AdvicePanel() {
   const [note, setNote] = useState('')
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [answer, setAnswer] = useState<{ fingerprint: string; response: AdviceResponse } | null>(null)
+  const [answer, setAnswer] = useState<{ fingerprint: string; note: string; response: AdviceResponse } | null>(null)
   const [dismissed, setDismissed] = useState<Set<number>>(() => new Set())
   const [keyOpen, setKeyOpen] = useState(false)
 
@@ -70,7 +70,7 @@ export function AdvicePanel() {
     setError(null)
     try {
       const result = await adviseOn(note)
-      setAnswer({ fingerprint: baselineFingerprint, response: result })
+      setAnswer({ fingerprint: baselineFingerprint, note: note.trim(), response: result })
       setUsage(result.usage)
       setDismissed(new Set())
     } catch (e) {
@@ -139,6 +139,12 @@ export function AdvicePanel() {
         {error && <p className="text-sm font-medium text-shortage">{error}</p>}
         {stale && <p className="text-sm text-secondary">Lịch thu–chi vừa thay đổi, gợi ý cũ không còn đúng. Bấm “Gợi ý cách xử lý” để tính lại.</p>}
         {response?.notice && <Banner status="info" collapsible={false} title={response.notice} />}
+        {response?.source === 'rules' && answer?.note && (
+          <p className="text-sm text-secondary">
+            Gợi ý cơ bản chưa đọc “Điều kiện thêm” (“{answer.note}”), nên có thể đề xuất điều bạn không muốn. Dùng key Gemini để AI làm theo
+            điều kiện.
+          </p>
+        )}
         {response?.status === 'no-shortage' && <p className="text-sm text-secondary">Lịch hiện tại không bị thiếu tiền, không cần xử lý.</p>}
         {response?.status === 'no-options' && (
           <p className="text-sm text-secondary">

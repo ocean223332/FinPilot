@@ -1,4 +1,6 @@
 import { request } from './api'
+import { askGemini } from './gemini'
+import type { AdviceRelay, BrowserAiAnswer } from './gemini'
 import { newId } from './id'
 import type { Adjustment } from './shop'
 import type { IsoDate, Money } from './types'
@@ -30,7 +32,8 @@ export interface AdviceUsage {
 }
 
 export interface AdviceResponse {
-  status: 'ok' | 'no-balance' | 'no-shortage' | 'no-options'
+  /** ask-ai: the browser asks Gemini with `relay` and sends the reply back (only with the owner's own key). */
+  status: 'ok' | 'no-balance' | 'no-shortage' | 'no-options' | 'ask-ai'
   /** ai = Gemini proposed, the app checked; rules = the app's own suggestions; none = nothing was asked. */
   source: 'ai' | 'rules' | 'none'
   /** Why the answer is not from AI this time (allowance spent, provider busy…). */
@@ -38,6 +41,7 @@ export interface AdviceResponse {
   baseline: AdviceOutcome | null
   options: AdviceOption[]
   usage: AdviceUsage
+  relay?: AdviceRelay | null
 }
 
 function isUsage(body: unknown): body is AdviceUsage {
@@ -63,9 +67,20 @@ export function removeAiKey(): Promise<AdviceUsage> {
   return request('DELETE', '/api/shop/ai-key', { expect: isUsage })
 }
 
-/** Asks for ways out of the coming shortage. Nothing in the shop changes. */
-export function requestAdvice(note: string, signal?: AbortSignal): Promise<AdviceResponse> {
-  return request('POST', '/api/shop/advice', { json: { note: note.trim() || null }, signal, expect: isAdvice })
+/** One call to the server; `ai` carries what Gemini told the browser after an `ask-ai` answer. */
+export function requestAdvice(note: string, signal?: AbortSignal, ai?: BrowserAiAnswer): Promise<AdviceResponse> {
+  return request('POST', '/api/shop/advice', { json: { note: note.trim() || null, ai: ai ?? null }, signal, expect: isAdvice })
+}
+
+/**
+ * Asks for ways out of the coming shortage. Nothing in the shop changes. With the owner's own key the server hands the
+ * prepared request back, the browser asks Gemini, and the server checks and recomputes the reply.
+ */
+export async function adviseOn(note: string, signal?: AbortSignal): Promise<AdviceResponse> {
+  const first = await requestAdvice(note, signal)
+  if (first.status !== 'ask-ai' || !first.relay) return first
+  const ai = await askGemini(first.relay, signal)
+  return requestAdvice(note, signal, ai)
 }
 
 const HANDOFF_KEY = 'finpilot:advice-scenario'

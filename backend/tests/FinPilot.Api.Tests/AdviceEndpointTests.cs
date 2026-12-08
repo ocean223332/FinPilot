@@ -32,9 +32,11 @@ public sealed partial class ShopTests
         public Task<AiKeyCheck> Check(string apiKey, CancellationToken ct) => Task.FromResult(Answer);
     }
 
-    private WebApplicationFactory<Program> WithAi(FakeAdvisor fake, int dailyLimit = 10, FakeKeyChecker? checker = null, bool serverKey = true) =>
+    private WebApplicationFactory<Program> WithAi(FakeAdvisor fake, int dailyLimit = 10, FakeKeyChecker? checker = null, bool serverKey = true,
+        bool fromBrowser = false) =>
         factory.WithWebHostBuilder(builder => builder
             .UseSetting("Ai:Gemini:ApiKey", serverKey ? "test-key" : "")
+            .UseSetting("Ai:Gemini:ShopKeyFromBrowser", fromBrowser.ToString())
             .UseSetting("Ai:DailyLimit", dailyLimit.ToString())
             .ConfigureTestServices(services =>
             {
@@ -68,9 +70,9 @@ public sealed partial class ShopTests
         return client;
     }
 
-    private static async Task<JsonObject> Advise(HttpClient client, string? note = null)
+    private static async Task<JsonObject> Advise(HttpClient client, string? note = null, object? ai = null)
     {
-        var response = await client.PostAsJsonAsync("/api/shop/advice", new { note });
+        var response = await client.PostAsJsonAsync("/api/shop/advice", new { note, ai });
         response.EnsureSuccessStatusCode();
         return (await response.Content.ReadFromJsonAsync<JsonObject>())!;
     }
@@ -238,5 +240,62 @@ public sealed partial class ShopTests
         Assert.Equal("rules", answer["source"]!.GetValue<string>());
         Assert.Contains("đổi key", answer["notice"]!.GetValue<string>());
         Assert.Equal("AIzaOwnerKey-0123456789_abcdQRST", fake.Keys[^1]);
+    }
+
+    [Fact]
+    public async Task WithTheOwnersKeyTheBrowserAsksGeminiAndTheServerChecksTheReply()
+    {
+        const string ownKey = "AQ.OwnerKey-0123456789_abcdWXYZ";
+        var fake = new FakeAdvisor
+        {
+            Answer = _ => [new AdviceDraft { Title = "Dời lương", Changes = [new DraftChange { Kind = "shift", Target = "E2", Date = "2026-11-06" }] }],
+        };
+        await using var app = WithAi(fake, fromBrowser: true);
+        using var client = await ShortShop(app);
+
+        // The app's key never leaves the server.
+        var server = await Advise(client);
+        Assert.Equal("ai", server["source"]!.GetValue<string>());
+        Assert.Null(server["relay"]);
+        Assert.Equal(["test-key"], fake.Keys);
+
+        (await client.PutAsJsonAsync("/api/shop/ai-key", new { apiKey = ownKey })).EnsureSuccessStatusCode();
+        var asked = await Advise(client, "không dời lương");
+        Assert.Equal("ask-ai", asked["status"]!.GetValue<string>());
+        Assert.Empty(asked["options"]!.AsArray());
+        var relay = asked["relay"]!;
+        Assert.Equal(ownKey, relay["apiKey"]!.GetValue<string>());
+        Assert.Equal("https://generativelanguage.googleapis.com/v1beta", relay["endpoint"]!.GetValue<string>());
+        Assert.Equal(["gemini-flash-lite-latest", "gemini-flash-latest"], relay["models"]!.AsArray().Select(m => m!.GetValue<string>()));
+        Assert.Contains("\"ref\":\"E2\"", relay["request"]!["contents"]![0]!["parts"]![0]!["text"]!.GetValue<string>());
+        Assert.NotNull(relay["request"]!["generationConfig"]!["responseJsonSchema"]);
+        Assert.Equal(8, asked["usage"]!["remainingToday"]!.GetValue<int>());
+        Assert.Single(fake.Keys); // the server did not call Gemini with the owner's key
+
+        var reply = """{"options":[{"title":"Dời nhập hàng","reason":"Hỏi nhà cung cấp.","changes":[{"kind":"shift","target":"E1","date":"2026-11-06"}]},{"title":"Bịa","reason":"","changes":[{"kind":"exclude","target":"E99"}]}]}""";
+        var checkedReply = await Advise(client, "không dời lương", new { text = reply });
+        Assert.Equal("ok", checkedReply["status"]!.GetValue<string>());
+        Assert.Equal("ai", checkedReply["source"]!.GetValue<string>());
+        Assert.Equal("Dời nhập hàng", checkedReply["options"]!.AsArray().Single()!["title"]!.GetValue<string>());
+        Assert.Null(checkedReply["relay"]);
+
+        // Same data, same wish: the checked answer is reused without asking again.
+        var again = await Advise(client, "không dời lương");
+        Assert.Equal("ai", again["source"]!.GetValue<string>());
+        Assert.Null(again["relay"]);
+
+        // Google refusing the browser's call falls back to the rules, says why, and gives the call back.
+        Assert.Equal("ask-ai", (await Advise(client, "lần khác"))["status"]!.GetValue<string>());
+        var failed = await Advise(client, "lần khác", new { failure = "gemini-flash-lite-latest: HTTP 400 FAILED_PRECONDITION User location is not supported" });
+        Assert.Equal("rules", failed["source"]!.GetValue<string>());
+        Assert.Contains("FAILED_PRECONDITION", failed["notice"]!.GetValue<string>());
+        Assert.Equal(8, failed["usage"]!["remainingToday"]!.GetValue<int>());
+
+        var rejected = await Advise(client, "lần nữa", new { failure = "key rejected", keyRejected = true });
+        Assert.Contains("đổi key", rejected["notice"]!.GetValue<string>());
+
+        var nonsense = await Advise(client, "lần cuối", new { text = "not json" });
+        Assert.Equal("rules", nonsense["source"]!.GetValue<string>());
+        Assert.Single(fake.Keys);
     }
 }

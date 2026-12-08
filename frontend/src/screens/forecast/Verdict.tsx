@@ -2,7 +2,7 @@ import { ArrowRight, CircleCheck, TriangleAlert } from 'lucide-react'
 import { Button } from '@astryxdesign/core/Button'
 import { Icon } from '@astryxdesign/core/Icon'
 import { splitScenarioHref } from '@/app/routes'
-import { formatDate } from '@/lib/date'
+import { formatDate, formatDayMonth } from '@/lib/date'
 import { inDays, relativeDay } from '@/lib/explain'
 import type { ShortageStory } from '@/lib/explain'
 import { formatMoneyWords } from '@/lib/money'
@@ -61,6 +61,13 @@ export function Verdict({ result, story, today, splitTarget, updating = false, h
             )
           : `Đủ tiền trong ${total} ngày tới. Thấp nhất còn ${formatMoneyWords(result.lowestBalance)} ${relativeDay(result.lowestBalanceDate, today)}.`}
       </h2>
+
+      {story?.shortAtEnd && (
+        <p className="max-w-4xl text-sm font-medium sm:text-base">
+          Đến hết ngày {formatDayMonth(story.shortAtEnd.date)} vẫn thiếu {formatMoneyWords(story.shortAtEnd.shortage)}: tổng chi lớn hơn tiền
+          đang có cộng tiền sắp về, nên chỉ dời ngày là không đủ. Cần thêm tiền (vay, khách đặt cọc) hoặc giảm chi.
+        </p>
+      )}
 
       {story && hasActions && (
         <div className="flex min-w-0 flex-wrap gap-2">

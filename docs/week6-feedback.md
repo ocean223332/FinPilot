@@ -73,6 +73,10 @@ Mỗi thay đổi một dòng, dẫn tới phản hồi gây ra nó.
 | 4 | Mô phỏng | Thiếu lần đầu và thiếu nặng nhất khác số tiền (15/25) | Kết luận chỉ nêu lần đầu, có thể dài 9 dòng | Tô nổi cả hai, tối đa 4 dòng trên điện thoại; ô đầu là "Thiếu nhiều nhất" | `9172de4` |
 | 5 | Mô phỏng | Biểu đồ ghi "Ngày 5", kết luận ghi "sau 6 ngày" cho cùng một ngày | Hai cách đếm | Một cách đếm "sau N ngày" ở mọi nơi, có test | `9172de4` |
 | 6 | Mô phỏng | Tên khoản dài làm trang Dự báo rộng hơn màn hình điện thoại | Phần bên phải bị cắt | Nút tự rút gọn nhãn, trang vừa màn hình | `9172de4` |
+| 7 | Chạy thử nội bộ (tiệm chè trước Tết) | Kết luận đổ cho khoản cọc 15 triệu, trong khi lô hàng Tết 35 triệu mới gây thiếu 29 triệu | Chỉ xét khoản chi trước ngày thiếu đầu tiên | Nêu khoản kéo số dư xuống sâu nhất; nút "Thử chia đợt" chỉ vào khoản đó; báo khi cuối kỳ vẫn âm | `0947f5b` |
+| 8 | Chạy thử nội bộ (tiệm chè trước Tết) | Gợi ý cơ bản chỉ đưa 3 cách dời, cách nào cũng vẫn thiếu | Không xét khoản sau ngày thiếu đầu tiên, không nói cần thêm bao nhiêu | Xét tới ngày thiếu nhiều nhất; khi dời không đủ thì nêu "Cần thêm X trước ngày …"; lý do không còn nói quá | `0947f5b` |
+| 9 | Chạy thử nội bộ (tiệm chè trước Tết) | Kịch bản không thử được tiền vào (vay, khách cọc) | Chỉ thêm được khoản chi | Thêm mục "Thêm khoản thu" | `0947f5b` |
+| 10 | Chạy thử nội bộ | Máy để tiếng Anh vẫn mở landing tiếng Anh | Theo ngôn ngữ trình duyệt | Mặc định tiếng Việt, vẫn nhớ lựa chọn EN | `0947f5b` |
 
 ## Nháp trả lời form week 6
 

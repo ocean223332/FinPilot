@@ -1,5 +1,5 @@
 import { diffDays, formatDayMonth } from './date'
-import { compareMoney, formatMoneyWords } from './money'
+import { compareMoney, formatMoneyWords, isNegative } from './money'
 import type { CashEvent, ForecastResponse, IsoDate } from './types'
 
 /**
@@ -33,6 +33,13 @@ export interface ShortageStory {
   firstShortage: string
   /** Largest payment before the first short day (the decision that sets it up), if any. */
   lead: CashEvent | null
+  /**
+   * The payment that digs the hole deepest: the largest one after the first short day up to the lowest day, when it is larger
+   * than `lead`. The sentence then names it instead of `lead`, and it is the one worth splitting.
+   */
+  culprit: CashEvent | null
+  /** Still below zero on the last day: spending outruns the money there is, so moving payments alone cannot fix it. */
+  shortAtEnd: { date: IsoDate; shortage: string } | null
   /** Lowest day, when it is later and deeper than the first short day. */
   worst: { date: IsoDate; shortage: string } | null
   /** Payments due on the first short day. */
@@ -62,6 +69,10 @@ function shorten(name: string): string {
   return `${name.slice(0, at).replace(/[\s,.;:–-]+$/, '')}…`
 }
 
+function largest(events: readonly CashEvent[]): CashEvent | null {
+  return events.reduce<CashEvent | null>((best, e) => (!best || compareMoney(e.amount, best.amount) > 0 ? e : best), null)
+}
+
 /** Explains the first shortage in the owner's words. Null when the balance never goes below zero. */
 export function explainShortage(result: ForecastResponse, events: readonly CashEvent[], today: IsoDate): ShortageStory | null {
   const first = result.firstShortageDate
@@ -72,20 +83,42 @@ export function explainShortage(result: ForecastResponse, events: readonly CashE
   const end = result.days[result.days.length - 1].date
   const inRange = events.filter((e) => e.date >= start && e.date <= end)
   const outsBefore = inRange.filter((e) => e.direction === 'Out' && e.date < first)
-  const lead = outsBefore.reduce<CashEvent | null>((best, e) => (!best || compareMoney(e.amount, best.amount) > 0 ? e : best), null)
+  const lead = largest(outsBefore)
   const triggers = inRange.filter((e) => e.direction === 'Out' && e.date === first)
   const lateReceipt =
     inRange.filter((e) => e.direction === 'In' && e.date > first).sort((a, b) => a.date.localeCompare(b.date))[0] ?? null
   const firstShortage = day.closing.replace(/^-/, '')
   const worst = result.lowestBalanceDate !== first ? { date: result.lowestBalanceDate, shortage: result.maxShortage } : null
+  const deepest = worst
+    ? largest(inRange.filter((e) => e.direction === 'Out' && e.date > first && e.date <= worst.date))
+    : null
+  const culprit = deepest && (!lead || compareMoney(deepest.amount, lead.amount) > 0) ? deepest : null
+  const last = result.days[result.days.length - 1]
+  const shortAtEnd = isNegative(last.closing) ? { date: last.date, shortage: last.closing.replace(/^-/, '') } : null
 
   // The shortage facts always stay; the bill due that day and the late receipt join only while the sentence stays short.
+  // When a later, bigger payment makes the hole deep, the sentence names that one rather than an earlier, smaller one.
   const head: StorySegment = {
-    text: lead ? `Nếu chi “${shorten(lead.label)}” ${formatMoneyWords(lead.amount)} ${onDay(lead.date, today)}, bạn dự kiến ` : 'Bạn dự kiến ',
+    text:
+      lead && !culprit ? `Nếu chi “${shorten(lead.label)}” ${formatMoneyWords(lead.amount)} ${onDay(lead.date, today)}, bạn dự kiến ` : 'Bạn dự kiến ',
   }
   const alarm: StorySegment = { text: `thiếu ${formatMoneyWords(firstShortage)} ${relativeDay(first, today)}`, alarm: true }
   const tail: StorySegment[] = worst
-    ? [{ text: ', ' }, { text: `nhiều nhất ${formatMoneyWords(worst.shortage)} ${onDay(worst.date, today)}`, alarm: true }, { text: '.' }]
+    ? [
+        { text: ', ' },
+        { text: `nhiều nhất ${formatMoneyWords(worst.shortage)} ${onDay(worst.date, today)}`, alarm: true },
+        ...(culprit
+          ? [
+              {
+                text:
+                  culprit.date === worst.date
+                    ? ` khi chi “${shorten(culprit.label)}” ${formatMoneyWords(culprit.amount)}`
+                    : ` sau khi chi “${shorten(culprit.label)}” ${formatMoneyWords(culprit.amount)} ${onDay(culprit.date, today)}`,
+              },
+            ]
+          : []),
+        { text: '.' },
+      ]
     : [{ text: '.' }]
   const extras: StorySegment[] = []
   if (triggers.length > 0)
@@ -106,6 +139,8 @@ export function explainShortage(result: ForecastResponse, events: readonly CashE
     firstShortage,
     worst,
     lead,
+    culprit,
+    shortAtEnd,
     triggers,
     lateReceipt,
   }

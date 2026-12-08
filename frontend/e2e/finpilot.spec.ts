@@ -85,16 +85,19 @@ function forecastFor(req: { openingCash: string; start: string; horizonDays: num
   }
 }
 
-async function mockShortShop(page: Page) {
+type Line = [id: string, direction: string, label: string, amount: string, date: string]
+
+const SHORT_SHOP: Line[] = [
+  ['o-buy', 'Out', 'Nhập hàng thu đông', '30000000', '2026-11-02'],
+  ['o-pay', 'Out', 'Lương', '25000000', '2026-11-09'],
+  ['o-in', 'In', 'Tiền Shopee', '35000000', '2026-11-16'],
+]
+
+async function mockShortShop(page: Page, lines: Line[] = SHORT_SHOP, balance = '50000000') {
   await mockAuthenticatedShop(page)
-  const line = (id: string, direction: string, label: string, amount: string, date: string) => ({ id, direction, label, amount, date, note: '', status: 'open', payments: [] })
   const shop = {
-    version: 1, name: 'Shop Mây', dataVersion: 3, balance: { amount: '50000000', cutoff: '2026-11-01' },
-    obligations: [
-      line('o-buy', 'Out', 'Nhập hàng thu đông', '30000000', '2026-11-02'),
-      line('o-pay', 'Out', 'Lương', '25000000', '2026-11-09'),
-      line('o-in', 'In', 'Tiền Shopee', '35000000', '2026-11-16'),
-    ],
+    version: 1, name: 'Shop Mây', dataVersion: 3, balance: { amount: balance, cutoff: '2026-11-01' },
+    obligations: lines.map(([id, direction, label, amount, date]) => ({ id, direction, label, amount, date, note: '', status: 'open', payments: [] })),
     scenarios: [], imports: [],
   }
   await page.route('**/api/shop', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(shop) }))
@@ -266,6 +269,31 @@ test.describe('FinPilot MVP Core E2E Tests', () => {
     await expect(page.getByText(/Đang dùng key Gemini của bạn \(…WXYZ\)/)).toBeVisible()
     await expect(page.getByRole('button', { name: 'Đổi key Gemini' })).toBeVisible()
     expect(sent).toEqual(['AIzaWrongKey0123456789', 'AIzaOwnerKey0123456789WXYZ'])
+  })
+
+  test('A big payment after the first short day is named, and money in can be tried as a scenario', async ({ page }) => {
+    // 18m; cups 15m on 03/11, payroll 13m on 09/11 (−10m), Tết stock 35m on 12/11 (−45m), nothing comes in after.
+    await mockShortShop(page, [
+      ['o-cups', 'Out', 'Cọc in ly, hộp logo Tết', '15000000', '2026-11-03'],
+      ['o-pay', 'Out', 'Lương 2 nhân viên', '13000000', '2026-11-09'],
+      ['o-tet', 'Out', 'Nhập hàng Tết', '35000000', '2026-11-12'],
+    ], '18000000')
+    await page.goto('/#du-bao')
+
+    const verdict = page.locator('#verdict')
+    await expect(verdict).toContainText('nhiều nhất 45 triệu ngày 12/11 khi chi “Nhập hàng Tết” 35 triệu.')
+    await expect(verdict).not.toContainText('Cọc in ly')
+    await expect(page.getByText(/vẫn thiếu 45 triệu: tổng chi lớn hơn tiền/)).toBeVisible()
+    await expect(page.getByRole('link', { name: 'Thử chia đợt “Nhập hàng Tết”' })).toBeVisible()
+
+    await page.getByRole('link', { name: 'Phương án khác' }).click()
+    await page.getByRole('button', { name: /Thêm khoản thu/ }).click()
+    const form = page.getByRole('form', { name: 'Thêm khoản thu' })
+    await expect(form.getByLabel('Nội dung')).toHaveValue('Khách đặt cọc')
+    await form.getByLabel('Số tiền').fill('45000000')
+    await form.getByLabel('Ngày tiền về').fill('2026-11-08')
+    await form.getByRole('button', { name: 'Thêm giả định' }).click()
+    await expect(page.getByText('Thêm thu “Khách đặt cọc” 45 triệu ngày 08/11')).toBeVisible()
   })
 
   test('Scenario quick start opens the builder on the chosen assumption', async ({ page }) => {

@@ -30,19 +30,21 @@ export function AdjustmentForm({
 }) {
   const uid = useId()
   const wantsIn = preset === 'late-receipt'
+  /** A line that is not in the schedule yet: a stock order (money out) or money in such as a loan or a deposit. */
+  const adding = preset === 'add' || preset === 'add-in'
   const candidates = events.filter((e) => (preset === 'exclude' ? true : wantsIn ? e.direction === 'In' : e.direction === 'Out'))
   const [targetId, setTargetId] = useState(initial?.targetId ?? candidates[0]?.id ?? '')
   const target = candidates.find((e) => e.id === targetId)
   const [amount, setAmount] = useState(initial?.amount ?? '')
   const [date, setDate] = useState(initial?.date ?? start)
   const [date2, setDate2] = useState(initial?.date2 ?? start)
-  const [label, setLabel] = useState('Nhập hàng thêm')
+  const [label, setLabel] = useState(preset === 'add-in' ? 'Khách đặt cọc' : 'Nhập hàng thêm')
   const [showErrors, setShowErrors] = useState(false)
   const title = PRESETS.find((p) => p.id === preset)!.title
 
   const errors: Record<string, string | undefined> = {}
-  if (preset !== 'add' && !target) errors.target = 'Chọn khoản'
-  if (preset === 'add') {
+  if (!adding && !target) errors.target = 'Chọn khoản'
+  if (adding) {
     if (!label.trim()) errors.label = 'Nhập nội dung'
     if (!amount || isZero(amount)) errors.amount = 'Nhập số tiền lớn hơn 0'
     if (!isValidIsoDate(date)) errors.date = 'Chọn ngày'
@@ -71,7 +73,8 @@ export function AdjustmentForm({
     const id = newId()
     switch (preset) {
       case 'add':
-        return onAdd({ kind: 'add', id, direction: 'Out', label: label.trim(), amount, date })
+      case 'add-in':
+        return onAdd({ kind: 'add', id, direction: preset === 'add-in' ? 'In' : 'Out', label: label.trim(), amount, date })
       case 'later':
       case 'late-receipt':
         return onAdd({ kind: 'shift', id, targetId, date })
@@ -90,7 +93,7 @@ export function AdjustmentForm({
     'aria-describedby': shown[name] ? `${f(name)}-error` : undefined,
   })
 
-  if (preset !== 'add' && candidates.length === 0) {
+  if (!adding && candidates.length === 0) {
     return (
       <div className="fp-well grid justify-items-start gap-2 p-4 text-sm">
         <p>Lịch chưa có khoản {wantsIn ? 'thu' : preset === 'exclude' ? '' : 'chi'} nào còn mở để thử.</p>
@@ -102,13 +105,13 @@ export function AdjustmentForm({
   return (
     <form onSubmit={submit} noValidate className="fp-well grid gap-3.5 p-4" aria-label={title}>
       <h3 className="font-bold">{title}</h3>
-      {preset === 'add' ? (
+      {adding ? (
         <div className="grid gap-3 sm:grid-cols-2">
           <TextField id={f('label')} label="Nội dung" value={label} onChange={setLabel} maxLength={200} error={shown.label} />
           <Field id={f('amount')} label="Số tiền" error={undefined}>
             <MoneyInput id={f('amount')} value={amount} onValueChange={setAmount} error={shown.amount} />
           </Field>
-          <Field id={f('date')} label="Ngày chi" error={shown.date}>
+          <Field id={f('date')} label={preset === 'add-in' ? 'Ngày tiền về' : 'Ngày chi'} error={shown.date}>
             <DateInput id={f('date')} min={start} value={date} onChange={(e) => setDate(e.target.value)} invalid={Boolean(shown.date)} describedBy={`${f('date')}-error`} />
           </Field>
         </div>

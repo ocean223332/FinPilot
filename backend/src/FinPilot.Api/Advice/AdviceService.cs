@@ -116,31 +116,39 @@ public sealed class AdviceService(
         string? notice = null;
         if (modelKey.Value is { } apiKey)
         {
-            if (quota.TryTake(owner, today, Settings.DailyLimit))
+            var fromBrowser = modelKey.Source == KeySource.Shop && Settings.Gemini.ShopKeyFromBrowser;
+            if (fromBrowser && request.Ai is { } reply)
             {
+                // Second leg: the owner's browser asked Gemini. The call was counted when it was handed over.
                 try
                 {
-                    var picked = AdviceChecker.Pick(context, await ai.Suggest(context, apiKey, ct));
-                    if (picked.Length > 0)
-                    {
-                        var answer = new AdviceResponse(AdviceStatus.Ok, AdviceSource.Ai, null, AdviceOutcome.Of(baseline), picked, UsageOf(owner, modelKey));
-                        cache.Set(cacheKey, answer, TimeSpan.FromHours(6));
-                        return answer;
-                    }
-                    log.LogInformation("AI advice produced no option that passed the checks.");
-                    notice = "Gợi ý của AI chưa qua được bước kiểm tra số liệu, nên đây là gợi ý cơ bản do ứng dụng tự tính.";
+                    if (reply.Failure is not null || reply.Text is null)
+                        throw new AdvisorUnavailable(reply.Failure ?? "empty answer", reply.RateLimited, reply.KeyRejected);
+                    if (Answered(owner, modelKey, context, cacheKey, GeminiAdvisor.Parse(reply.Text, "browser"), out var answer)) return answer;
+                    notice = Unchecked;
                 }
                 catch (AdvisorUnavailable error)
                 {
-                    quota.Refund(owner, today);
-                    log.LogWarning("AI advice unavailable ({Source} key): {Reason}", modelKey.Source, error.Message);
-                    notice = error switch
-                    {
-                        { KeyRejected: true } when modelKey.Source == KeySource.Shop =>
-                            "Google không nhận key Gemini của bạn nữa (có thể đã bị xóa hoặc giới hạn). Hãy đổi key. Đây là gợi ý cơ bản do ứng dụng tự tính.",
-                        { RateLimited: true } => "Key Gemini đang hết lượt miễn phí. Đây là gợi ý cơ bản do ứng dụng tự tính; thử lại AI sau.",
-                        _ => $"Chưa kết nối được dịch vụ AI. Đây là gợi ý cơ bản do ứng dụng tự tính. (Chi tiết: {error.Message.Trim()})",
-                    };
+                    notice = Failed(owner, today, modelKey, error);
+                }
+            }
+            else if (quota.TryTake(owner, today, Settings.DailyLimit))
+            {
+                if (fromBrowser)
+                {
+                    var gemini = Settings.Gemini;
+                    var models = new[] { gemini.Model, gemini.FallbackModel }.Where(m => !string.IsNullOrWhiteSpace(m)).Distinct().ToArray();
+                    var relay = new AdviceRelay(apiKey, gemini.Endpoint.TrimEnd('/'), models, Math.Max(5, Settings.TimeoutSeconds), GeminiAdvisor.RequestBody(context));
+                    return new AdviceResponse(AdviceStatus.AskAi, AdviceSource.None, null, AdviceOutcome.Of(baseline), [], UsageOf(owner, modelKey), relay);
+                }
+                try
+                {
+                    if (Answered(owner, modelKey, context, cacheKey, await ai.Suggest(context, apiKey, ct), out var answer)) return answer;
+                    notice = Unchecked;
+                }
+                catch (AdvisorUnavailable error)
+                {
+                    notice = Failed(owner, today, modelKey, error);
                 }
             }
             else
@@ -152,6 +160,36 @@ public sealed class AdviceService(
         var options = AdviceChecker.Pick(context, await rules.Suggest(context, "", ct));
         return new AdviceResponse(options.Length > 0 ? AdviceStatus.Ok : AdviceStatus.NoOptions, AdviceSource.Rules, notice,
             AdviceOutcome.Of(baseline), options, UsageOf(owner, modelKey));
+    }
+
+    private const string Unchecked = "Gợi ý của AI chưa qua được bước kiểm tra số liệu, nên đây là gợi ý cơ bản do ứng dụng tự tính.";
+
+    /// <summary>Checks the model's drafts; when some pass, that is the answer (and it is cached).</summary>
+    private bool Answered(string owner, ModelKey modelKey, AdviceContext context, string cacheKey, IEnumerable<AdviceDraft> drafts, out AdviceResponse answer)
+    {
+        var picked = AdviceChecker.Pick(context, drafts);
+        answer = new AdviceResponse(AdviceStatus.Ok, AdviceSource.Ai, null, AdviceOutcome.Of(context.Baseline), picked, UsageOf(owner, modelKey));
+        if (picked.Length == 0)
+        {
+            log.LogInformation("AI advice produced no option that passed the checks.");
+            return false;
+        }
+        cache.Set(cacheKey, answer, TimeSpan.FromHours(6));
+        return true;
+    }
+
+    /// <summary>A call that brought no answer does not count against the day's allowance; the notice says why.</summary>
+    private string Failed(string owner, DateOnly today, ModelKey modelKey, AdvisorUnavailable error)
+    {
+        quota.Refund(owner, today);
+        log.LogWarning("AI advice unavailable ({Source} key): {Reason}", modelKey.Source, error.Message);
+        return error switch
+        {
+            { KeyRejected: true } when modelKey.Source == KeySource.Shop =>
+                "Google không nhận key Gemini của bạn nữa (có thể đã bị xóa hoặc giới hạn). Hãy đổi key. Đây là gợi ý cơ bản do ứng dụng tự tính.",
+            { RateLimited: true } => "Key Gemini đang hết lượt miễn phí. Đây là gợi ý cơ bản do ứng dụng tự tính; thử lại AI sau.",
+            _ => $"Chưa kết nối được dịch vụ AI. Đây là gợi ý cơ bản do ứng dụng tự tính. (Chi tiết: {error.Message.Trim()})",
+        };
     }
 
     /// <summary>Stock on hand and what sold in the last 30 days, so advice about buying stock can tell slow lines from fast ones.</summary>

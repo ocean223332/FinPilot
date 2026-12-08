@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using System.Text.Json.Nodes;
 using FinPilot.Api.Shops;
 using FinPilot.Engine.Forecasting;
 
@@ -21,6 +22,11 @@ public sealed class GeminiOptions
     /// <summary>Asked when <see cref="Model"/> is overloaded, slow or out of free calls. Empty = no second try.</summary>
     public string FallbackModel { get; set; } = "gemini-flash-latest";
     public string Endpoint { get; set; } = "https://generativelanguage.googleapis.com/v1beta";
+    /// <summary>
+    /// With the owner's own key, the owner's browser calls Gemini and the server checks the reply. Google answers
+    /// "User location is not supported" to the Render server, so this is on by default. The app's key is always used server-side.
+    /// </summary>
+    public bool ShopKeyFromBrowser { get; set; } = true;
     public bool IsConfigured => !string.IsNullOrWhiteSpace(ApiKey);
 }
 
@@ -30,7 +36,24 @@ public sealed record AdviceRequest
 {
     /// <summary>The owner's extra wish, e.g. "không được dời lương".</summary>
     [StringLength(300)] public string? Note { get; init; }
+    /// <summary>What Gemini told the owner's browser, after an <see cref="AdviceStatus.AskAi"/> answer. Null on the first call.</summary>
+    public BrowserAiAnswer? Ai { get; init; }
 }
+
+/// <summary>Gemini's reply as the browser got it: the answer text, or why there is none.</summary>
+public sealed record BrowserAiAnswer
+{
+    [StringLength(60_000)] public string? Text { get; init; }
+    [StringLength(500)] public string? Failure { get; init; }
+    public bool RateLimited { get; init; }
+    public bool KeyRejected { get; init; }
+}
+
+/// <summary>
+/// Everything the owner's browser needs to ask Gemini itself: Google refuses calls from some server locations
+/// ("User location is not supported"), but answers the owner where they are. Only ever sent for the owner's own key.
+/// </summary>
+public sealed record AdviceRelay(string ApiKey, string Endpoint, string[] Models, int TimeoutSeconds, JsonObject Request);
 
 public sealed record AdviceOutcome(decimal LowestBalance, DateOnly LowestBalanceDate, DateOnly? FirstShortageDate, decimal MaxShortage)
 {
@@ -62,6 +85,8 @@ public static class AdviceStatus
     public const string NoBalance = "no-balance";
     public const string NoShortage = "no-shortage";
     public const string NoOptions = "no-options";
+    /// <summary>The browser should ask Gemini with <see cref="AdviceResponse.Relay"/> and send the reply back.</summary>
+    public const string AskAi = "ask-ai";
 }
 
 public static class AdviceSource
@@ -72,7 +97,7 @@ public static class AdviceSource
 }
 
 public sealed record AdviceResponse(
-    string Status, string Source, string? Notice, AdviceOutcome? Baseline, AdviceOption[] Options, AdviceUsage Usage);
+    string Status, string Source, string? Notice, AdviceOutcome? Baseline, AdviceOption[] Options, AdviceUsage Usage, AdviceRelay? Relay = null);
 
 // ---- What an advisor sees and answers ----
 

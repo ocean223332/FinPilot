@@ -144,24 +144,41 @@ public sealed class GeminiAdvisor(HttpClient http, IOptions<AiOptions> options) 
         }
     }
 
+    /// <summary>The generateContent body: instructions, the shop's data and the answer schema. Also what the browser sends.</summary>
+    public static JsonObject RequestBody(AdviceContext context) => new()
+    {
+        ["systemInstruction"] = new JsonObject { ["parts"] = new JsonArray(new JsonObject { ["text"] = Instructions }) },
+        ["contents"] = new JsonArray(new JsonObject
+        {
+            ["role"] = "user",
+            ["parts"] = new JsonArray(new JsonObject { ["text"] = Prompt(context) }),
+        }),
+        ["generationConfig"] = new JsonObject
+        {
+            ["responseMimeType"] = "application/json",
+            ["responseJsonSchema"] = Schema.DeepClone(),
+            ["temperature"] = 0.4,
+        },
+    };
+
+    /// <summary>Reads the model's JSON answer into drafts; anything else is <see cref="AdvisorUnavailable"/>.</summary>
+    public static IReadOnlyList<AdviceDraft> Parse(string? text, string model)
+    {
+        if (string.IsNullOrWhiteSpace(text)) throw new AdvisorUnavailable($"{model}: empty answer");
+        try
+        {
+            return JsonSerializer.Deserialize<Answer>(text, Read)?.Options ?? [];
+        }
+        catch (Exception error) when (error is JsonException or InvalidOperationException or FormatException)
+        {
+            throw new AdvisorUnavailable($"{model}: answer is not the expected JSON");
+        }
+    }
+
     private async Task<IReadOnlyList<AdviceDraft>> Ask(string model, AdviceContext context, string apiKey, CancellationToken ct)
     {
         var settings = options.Value.Gemini;
-        var body = new JsonObject
-        {
-            ["systemInstruction"] = new JsonObject { ["parts"] = new JsonArray(new JsonObject { ["text"] = Instructions }) },
-            ["contents"] = new JsonArray(new JsonObject
-            {
-                ["role"] = "user",
-                ["parts"] = new JsonArray(new JsonObject { ["text"] = Prompt(context) }),
-            }),
-            ["generationConfig"] = new JsonObject
-            {
-                ["responseMimeType"] = "application/json",
-                ["responseJsonSchema"] = Schema.DeepClone(),
-                ["temperature"] = 0.4,
-            },
-        };
+        var body = RequestBody(context);
 
         using var request = new HttpRequestMessage(HttpMethod.Post,
             $"{settings.Endpoint.TrimEnd('/')}/models/{Uri.EscapeDataString(model)}:generateContent")
@@ -194,20 +211,19 @@ public sealed class GeminiAdvisor(HttpClient http, IOptions<AiOptions> options) 
             if (response.StatusCode is HttpStatusCode.ServiceUnavailable or HttpStatusCode.InternalServerError or HttpStatusCode.GatewayTimeout or HttpStatusCode.NotFound)
                 throw new AdvisorUnavailable($"{model}: HTTP {(int)response.StatusCode} {await GoogleError(response, ct)}", busy: true);
             if (!response.IsSuccessStatusCode) throw new AdvisorUnavailable($"{model}: HTTP {(int)response.StatusCode} {await GoogleError(response, ct)}");
+            string text;
             try
             {
                 var answer = await response.Content.ReadFromJsonAsync<JsonObject>(ct);
                 var candidate = answer?["candidates"] is JsonArray { Count: > 0 } candidates ? candidates[0] : null;
                 var parts = candidate?["content"]?["parts"] as JsonArray ?? [];
-                var text = string.Concat(parts.Where(p => p?["thought"]?.GetValue<bool>() != true).Select(p => p?["text"]?.GetValue<string>()));
-                if (string.IsNullOrWhiteSpace(text)) throw new AdvisorUnavailable($"{model}: empty answer");
-                var parsed = JsonSerializer.Deserialize<Answer>(text, Read);
-                return parsed?.Options ?? [];
+                text = string.Concat(parts.Where(p => p?["thought"]?.GetValue<bool>() != true).Select(p => p?["text"]?.GetValue<string>()));
             }
             catch (Exception error) when (error is JsonException or InvalidOperationException or FormatException)
             {
                 throw new AdvisorUnavailable($"{model}: answer is not the expected JSON");
             }
+            return Parse(text, model);
         }
     }
 

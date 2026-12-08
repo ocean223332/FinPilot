@@ -9,7 +9,7 @@ import { IconButton } from '@astryxdesign/core/IconButton'
 import { useShop } from '@/app/use-shop'
 import { TextField } from '@/components/fields'
 import { Panel } from '@/components/page'
-import { ADVICE_SCENARIO_HREF, fetchAdviceUsage, handOffAdvice, requestAdvice } from '@/lib/advice'
+import { ADVICE_SCENARIO_HREF, adviseOn, fetchAdviceUsage, handOffAdvice } from '@/lib/advice'
 import type { AdviceOption, AdviceResponse, AdviceUsage } from '@/lib/advice'
 import { ApiError } from '@/lib/api'
 import { formatDayMonth } from '@/lib/date'
@@ -39,7 +39,8 @@ function OutcomeLine({ option }: { option: AdviceOption }) {
 }
 
 /**
- * Ways out of the coming shortage. The server asks Gemini (or uses its own rules), checks every change against the real schedule
+ * Ways out of the coming shortage. Gemini is asked (by the owner's browser with their own key, else by the server) or the app's
+ * own rules are used; the server checks every change against the real schedule
  * and recomputes each option with the forecast engine. Opening one makes a scenario draft; the real schedule never changes here.
  */
 export function AdvicePanel() {
@@ -68,7 +69,7 @@ export function AdvicePanel() {
     setLoading(true)
     setError(null)
     try {
-      const result = await requestAdvice(note)
+      const result = await adviseOn(note)
       setAnswer({ fingerprint: baselineFingerprint, response: result })
       setUsage(result.usage)
       setDismissed(new Set())

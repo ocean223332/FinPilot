@@ -183,6 +183,53 @@ test.describe('FinPilot MVP Core E2E Tests', () => {
     await expect(page.getByText(/Dời “Lương” từ 09\/11 sang 17\/11/)).toBeVisible()
   })
 
+  test('With the owner key, the browser asks Gemini and the server checks the reply', async ({ page }) => {
+    await mockShortShop(page)
+    const usage = { aiEnabled: true, dailyLimit: 10, remainingToday: 10, keySource: 'shop', keyHint: '…WXYZ' }
+    const baseline = { lowestBalance: '-5000000', lowestBalanceDate: '2026-11-09', firstShortageDate: '2026-11-09', maxShortage: '5000000' }
+    const relayed: unknown[] = []
+    let googleKey: string | undefined
+    await page.route('**/api/shop/advice', async (route) => {
+      if (route.request().method() === 'GET') return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(usage) })
+      const ai = route.request().postDataJSON().ai
+      relayed.push(ai)
+      const body = ai
+        ? {
+            status: 'ok', source: 'ai', notice: null, baseline, relay: null, usage: { ...usage, remainingToday: 9 },
+            options: [{
+              title: 'Dời lương sang 17/11', reason: 'Hỏi nhân viên trước.', resolvesShortage: true,
+              adjustments: [{ kind: 'shift', id: 'a1', targetId: 'o-pay', date: '2026-11-17' }],
+              outcome: { lowestBalance: '20000000', lowestBalanceDate: '2026-11-02', firstShortageDate: null, maxShortage: '0' },
+            }],
+          }
+        : {
+            status: 'ask-ai', source: 'none', notice: null, baseline, options: [], usage: { ...usage, remainingToday: 9 },
+            relay: { apiKey: 'AQ.owner-key-WXYZ', endpoint: 'https://gemini.test/v1beta', models: ['lite', 'flash'], timeoutSeconds: 5, request: { contents: [{ parts: [{ text: 'shop' }] }] } },
+          }
+      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) })
+    })
+    await page.route('https://gemini.test/**', async (route) => {
+      googleKey = route.request().headers()['x-goog-api-key']
+      if (route.request().url().includes('/models/lite:'))
+        return route.fulfill({ status: 503, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: JSON.stringify({ error: { status: 'UNAVAILABLE', message: 'high demand' } }) })
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        headers: { 'Access-Control-Allow-Origin': '*' },
+        body: JSON.stringify({ candidates: [{ content: { parts: [{ text: '{"options":[]}' }] } }] }),
+      })
+    })
+
+    await page.goto('/#du-bao')
+    await page.getByRole('button', { name: 'Gợi ý cách xử lý' }).click()
+
+    const options = page.getByRole('list', { name: 'Các phương án' })
+    await expect(options.getByRole('heading', { name: 'Dời lương sang 17/11' })).toBeVisible()
+    await expect(page.getByText('AI · Gemini')).toBeVisible()
+    expect(googleKey).toBe('AQ.owner-key-WXYZ')
+    expect(relayed).toEqual([null, { text: '{"options":[]}' }])
+  })
+
   test('Owner adds their own Gemini key from the advice panel', async ({ page }) => {
     await mockShortShop(page)
     await page.route('**/api/shop/advice', (route) =>

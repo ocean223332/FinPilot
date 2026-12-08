@@ -13,7 +13,7 @@ namespace FinPilot.Api.Advice;
 /// Google Gemini (free tier from AI Studio) through the REST generateContent call, with the answer constrained to a JSON schema.
 /// It only proposes changes; <see cref="AdviceChecker"/> verifies them and the forecast engine computes every number shown.
 /// </summary>
-public sealed class GeminiAdvisor(HttpClient http, IOptions<AiOptions> options) : IShopAdvisor
+public sealed class GeminiAdvisor(HttpClient http, IOptions<AiOptions> options) : IShopAdvisor, IAiKeyChecker
 {
     private const string Instructions = """
         Bạn là trợ lý tài chính cho chủ shop bán hàng online nhỏ ở Việt Nam. Dự báo dòng tiền cho thấy shop sắp thiếu tiền.
@@ -86,7 +86,39 @@ public sealed class GeminiAdvisor(HttpClient http, IOptions<AiOptions> options) 
         }
         """)!;
 
-    public async Task<IReadOnlyList<AdviceDraft>> Suggest(AdviceContext context, CancellationToken ct)
+    /// <summary>Asks for the configured model with the key: cheap, and tells a wrong key from a working one.</summary>
+    public async Task<AiKeyCheck> Check(string apiKey, CancellationToken ct)
+    {
+        var settings = options.Value.Gemini;
+        using var request = new HttpRequestMessage(HttpMethod.Get, $"{settings.Endpoint.TrimEnd('/')}/models/{Uri.EscapeDataString(settings.Model)}");
+        request.Headers.Add("x-goog-api-key", apiKey);
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        timeout.CancelAfter(TimeSpan.FromSeconds(10));
+        try
+        {
+            using var response = await http.SendAsync(request, timeout.Token);
+            if (response.IsSuccessStatusCode) return AiKeyCheck.Valid;
+            return await KeyRejected(response, timeout.Token) ? AiKeyCheck.Rejected : AiKeyCheck.Unknown;
+        }
+        catch (Exception error) when (error is HttpRequestException || (error is OperationCanceledException && !ct.IsCancellationRequested))
+        {
+            return AiKeyCheck.Unknown;
+        }
+    }
+
+    /// <summary>
+    /// Google answers a bad key with 400 INVALID_ARGUMENT ("API key not valid", reason API_KEY_INVALID) and a key without access
+    /// with 401/403. A 400 for anything else (e.g. the request shape) is not the key's fault.
+    /// </summary>
+    private static async Task<bool> KeyRejected(HttpResponseMessage response, CancellationToken ct)
+    {
+        if (response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden) return true;
+        if (response.StatusCode != HttpStatusCode.BadRequest) return false;
+        var body = await response.Content.ReadAsStringAsync(ct);
+        return body.Contains("API_KEY_INVALID", StringComparison.Ordinal) || body.Contains("API key not valid", StringComparison.OrdinalIgnoreCase);
+    }
+
+    public async Task<IReadOnlyList<AdviceDraft>> Suggest(AdviceContext context, string apiKey, CancellationToken ct)
     {
         var settings = options.Value.Gemini;
         var body = new JsonObject
@@ -110,7 +142,7 @@ public sealed class GeminiAdvisor(HttpClient http, IOptions<AiOptions> options) 
         {
             Content = JsonContent.Create(body),
         };
-        request.Headers.Add("x-goog-api-key", settings.ApiKey);
+        request.Headers.Add("x-goog-api-key", apiKey);
 
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
         timeout.CancelAfter(TimeSpan.FromSeconds(Math.Max(5, options.Value.TimeoutSeconds)));
@@ -131,6 +163,7 @@ public sealed class GeminiAdvisor(HttpClient http, IOptions<AiOptions> options) 
         using (response)
         {
             if (response.StatusCode == HttpStatusCode.TooManyRequests) throw new AdvisorUnavailable("rate limited", rateLimited: true);
+            if (await KeyRejected(response, ct)) throw new AdvisorUnavailable("key rejected", keyRejected: true);
             if (!response.IsSuccessStatusCode) throw new AdvisorUnavailable($"HTTP {(int)response.StatusCode}");
             try
             {

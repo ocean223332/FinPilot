@@ -30,6 +30,8 @@ builder.Services.AddSingleton<AdviceQuota>();
 builder.Services.AddSingleton<RuleAdvisor>();
 builder.Services.AddHttpClient<GeminiAdvisor>();
 builder.Services.AddScoped<IShopAdvisor>(services => services.GetRequiredService<GeminiAdvisor>());
+builder.Services.AddScoped<IAiKeyChecker>(services => services.GetRequiredService<GeminiAdvisor>());
+builder.Services.AddScoped<AiKeyStore>();
 builder.Services.AddScoped<AdviceService>();
 builder.Services.AddAntiforgery(options =>
 {

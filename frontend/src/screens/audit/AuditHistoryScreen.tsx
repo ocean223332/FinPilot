@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Badge } from '@astryxdesign/core/Badge'
 import { Button } from '@astryxdesign/core/Button'
 import { Collapsible } from '@astryxdesign/core/Collapsible'
@@ -29,32 +29,32 @@ function headline(item: AuditItem): string {
 }
 
 export function AuditHistoryScreen() {
-  const [items, setItems] = useState<AuditItem[]>([])
-  const [total, setTotal] = useState(0)
   const [page, setPage] = useState(1)
   const [entityType, setEntityType] = useState('')
   const [action, setAction] = useState('')
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
+  const [reload, setReload] = useState(0)
   const [selected, setSelected] = useState<AuditItem | null>(null)
-
-  const load = useCallback(async () => {
-    setLoading(true)
-    setError(null)
-    try {
-      const res = await fetchAudit({ page, pageSize: PAGE_SIZE, entityType: entityType || undefined, action: action || undefined })
-      setItems(res.items)
-      setTotal(res.total)
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Không tải được lịch sử thay đổi.')
-    } finally {
-      setLoading(false)
-    }
-  }, [page, entityType, action])
+  // The last answer and the query it answered; "loading" is simply "the current query has no answer yet".
+  const [settled, setSettled] = useState<{ query: string; items: AuditItem[]; total: number; error: string | null } | null>(null)
+  const query = JSON.stringify({ page, entityType, action, reload })
 
   useEffect(() => {
-    void load()
-  }, [load])
+    const c = new AbortController()
+    fetchAudit({ page, pageSize: PAGE_SIZE, entityType: entityType || undefined, action: action || undefined }, c.signal).then(
+      (res) => setSettled({ query, items: res.items, total: res.total, error: null }),
+      (e: unknown) => {
+        if (c.signal.aborted) return
+        setSettled({ query, items: [], total: 0, error: e instanceof Error ? e.message : 'Không tải được lịch sử thay đổi.' })
+      },
+    )
+    return () => c.abort()
+  }, [query, page, entityType, action])
+
+  const loading = settled?.query !== query
+  const items = settled?.items ?? []
+  const total = settled?.total ?? 0
+  const error = loading ? null : (settled?.error ?? null)
+  const load = () => setReload((n) => n + 1)
 
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE))
   const filtered = Boolean(entityType || action)
@@ -113,11 +113,11 @@ export function AuditHistoryScreen() {
     <div className="grid grid-cols-[minmax(0,1fr)] gap-6">
       <PageHeader
         title="Lịch sử thay đổi"
-        actions={<Button variant="secondary" size="sm" icon={<Icon icon={RefreshCw} />} label="Làm mới" onClick={() => void load()} />}
+        actions={<Button variant="secondary" size="sm" icon={<Icon icon={RefreshCw} />} label="Làm mới" onClick={load} />}
       />
 
       {error ? (
-        <ErrorState title="Chưa tải được lịch sử" description={error} onRetry={() => void load()} />
+        <ErrorState title="Chưa tải được lịch sử" description={error} onRetry={load} />
       ) : (
         <Panel flush title={loading ? 'Nhật ký' : `Nhật ký · ${total} thay đổi`} action={filters}>
           {loading ? (

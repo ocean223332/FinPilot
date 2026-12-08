@@ -194,7 +194,7 @@ public sealed class AdviceTests
             }),
         };
         var stub = new Stub(HttpStatusCode.OK, reply.ToJsonString());
-        var drafts = await Gemini(stub).Suggest(Reference(), CancellationToken.None);
+        var drafts = await Gemini(stub).Suggest(Reference(), "test-key", CancellationToken.None);
 
         Assert.Equal("https://gemini.test/v1beta/models/gemini-test:generateContent", stub.Request!.RequestUri!.ToString());
         Assert.Equal("test-key", stub.Request.Headers.GetValues("x-goog-api-key").Single());
@@ -218,7 +218,34 @@ public sealed class AdviceTests
     [InlineData(HttpStatusCode.OK, """{"candidates":[]}""", false)]
     public async Task GeminiFailuresSurfaceAsUnavailable(HttpStatusCode status, string body, bool rateLimited)
     {
-        var error = await Assert.ThrowsAsync<AdvisorUnavailable>(() => Gemini(new Stub(status, body)).Suggest(Reference(), CancellationToken.None));
+        var error = await Assert.ThrowsAsync<AdvisorUnavailable>(() => Gemini(new Stub(status, body)).Suggest(Reference(), "test-key", CancellationToken.None));
         Assert.Equal(rateLimited, error.RateLimited);
+        Assert.False(error.KeyRejected);
+    }
+
+    private const string BadKey = """{"error":{"code":400,"message":"API key not valid. Please pass a valid API key.","status":"INVALID_ARGUMENT","details":[{"reason":"API_KEY_INVALID"}]}}""";
+
+    [Theory]
+    [InlineData(HttpStatusCode.OK, "{}", AiKeyCheck.Valid)]
+    [InlineData(HttpStatusCode.BadRequest, BadKey, AiKeyCheck.Rejected)]
+    [InlineData(HttpStatusCode.Forbidden, "{}", AiKeyCheck.Rejected)]
+    [InlineData(HttpStatusCode.BadRequest, """{"error":{"message":"Invalid JSON payload"}}""", AiKeyCheck.Unknown)]
+    [InlineData(HttpStatusCode.TooManyRequests, "{}", AiKeyCheck.Unknown)]
+    [InlineData(HttpStatusCode.NotFound, "{}", AiKeyCheck.Unknown)]
+    public async Task AKeyIsCheckedByAskingForTheModel(HttpStatusCode status, string body, AiKeyCheck expected)
+    {
+        var stub = new Stub(status, body);
+        Assert.Equal(expected, await Gemini(stub).Check("owner-key-1234567890", CancellationToken.None));
+        Assert.Equal(HttpMethod.Get, stub.Request!.Method);
+        Assert.Equal("https://gemini.test/v1beta/models/gemini-test", stub.Request.RequestUri!.ToString());
+        Assert.Equal("owner-key-1234567890", stub.Request.Headers.GetValues("x-goog-api-key").Single());
+    }
+
+    [Fact]
+    public async Task AKeyGoogleRejectsWhileAskingIsReportedAsSuch()
+    {
+        var error = await Assert.ThrowsAsync<AdvisorUnavailable>(() =>
+            Gemini(new Stub(HttpStatusCode.BadRequest, BadKey)).Suggest(Reference(), "old-key", CancellationToken.None));
+        Assert.True(error.KeyRejected);
     }
 }

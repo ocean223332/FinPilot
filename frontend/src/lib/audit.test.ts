@@ -33,6 +33,14 @@ test('a new record shows its fields against an empty before, and bad JSON does n
   expect(auditChanges({ beforeJson: '{oops', afterJson: 'nope' })).toEqual([])
 })
 
+test('the AI key shows only its hint, as added then changed', () => {
+  const item = { action: 'upsert', entityType: 'ai-key', beforeJson: '{"aiKey":null}', afterJson: '{"aiKey":{"hint":"…WXYZ"}}' }
+  expect(entityLabel('ai-key')).toBe('Key Gemini')
+  expect(entryActionLabel(item)).toBe('Thêm mới')
+  expect(entryActionLabel({ ...item, beforeJson: '{"aiKey":{"hint":"…AB12"}}' })).toBe('Sửa')
+  expect(auditChanges(item)).toEqual([{ label: 'Key (4 ký tự cuối)', before: '—', after: '…WXYZ' }])
+})
+
 test('an upsert reads as added or edited depending on whether the record existed before', () => {
   const after = JSON.stringify({ obligation: obligation('40000000') })
   expect(entryActionLabel({ action: 'upsert', entityType: 'obligation', beforeJson: JSON.stringify({ obligation: null }) })).toBe('Thêm mới')

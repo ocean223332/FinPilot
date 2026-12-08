@@ -4,6 +4,7 @@ using System.Text.Json.Nodes;
 using FinPilot.Api.Advice;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace FinPilot.Api.Tests;
@@ -15,17 +16,31 @@ public sealed partial class ShopTests
     {
         public Func<AdviceContext, IReadOnlyList<AdviceDraft>> Answer { get; set; } = _ => [];
         public int Calls { get; private set; }
-        public Task<IReadOnlyList<AdviceDraft>> Suggest(AdviceContext context, CancellationToken ct)
+        public List<string> Keys { get; } = [];
+        public Task<IReadOnlyList<AdviceDraft>> Suggest(AdviceContext context, string apiKey, CancellationToken ct)
         {
             Calls++;
+            Keys.Add(apiKey);
             return Task.FromResult(Answer(context));
         }
     }
 
-    private WebApplicationFactory<Program> WithAi(FakeAdvisor fake, int dailyLimit = 10) => factory.WithWebHostBuilder(builder => builder
-        .UseSetting("Ai:Gemini:ApiKey", "test-key")
-        .UseSetting("Ai:DailyLimit", dailyLimit.ToString())
-        .ConfigureTestServices(services => services.AddScoped<IShopAdvisor>(_ => fake)));
+    /// <summary>Google's answer about a key, without the network.</summary>
+    private sealed class FakeKeyChecker : IAiKeyChecker
+    {
+        public AiKeyCheck Answer { get; set; } = AiKeyCheck.Valid;
+        public Task<AiKeyCheck> Check(string apiKey, CancellationToken ct) => Task.FromResult(Answer);
+    }
+
+    private WebApplicationFactory<Program> WithAi(FakeAdvisor fake, int dailyLimit = 10, FakeKeyChecker? checker = null, bool serverKey = true) =>
+        factory.WithWebHostBuilder(builder => builder
+            .UseSetting("Ai:Gemini:ApiKey", serverKey ? "test-key" : "")
+            .UseSetting("Ai:DailyLimit", dailyLimit.ToString())
+            .ConfigureTestServices(services =>
+            {
+                services.AddScoped<IShopAdvisor>(_ => fake);
+                services.AddScoped<IAiKeyChecker>(_ => checker ?? new FakeKeyChecker());
+            }));
 
     private static async Task<HttpClient> ShortShop(WebApplicationFactory<Program> app)
     {
@@ -145,5 +160,82 @@ public sealed partial class ShopTests
         Assert.Equal("rules", rules["source"]!.GetValue<string>());
         Assert.Null(rules["notice"]);
         Assert.Equal(3, rules["options"]!.AsArray().Count);
+    }
+
+    [Fact]
+    public async Task AnOwnersOwnKeyIsCheckedEncryptedUsedBeforeTheAppsKeyAndNeverShown()
+    {
+        const string ownKey = "AIzaOwnerKey-0123456789_abcdWXYZ";
+        var fake = new FakeAdvisor
+        {
+            Answer = _ => [new AdviceDraft { Title = "Dời lương", Changes = [new DraftChange { Kind = "shift", Target = "E2", Date = "2026-11-06" }] }],
+        };
+        var checker = new FakeKeyChecker();
+        await using var app = WithAi(fake, checker: checker, serverKey: false);
+        using var client = await ShortShop(app);
+
+        var none = (await client.GetFromJsonAsync<JsonObject>("/api/shop/advice"))!;
+        Assert.False(none["aiEnabled"]!.GetValue<bool>());
+        Assert.Equal("rules", (await Advise(client))["source"]!.GetValue<string>());
+
+        checker.Answer = AiKeyCheck.Rejected;
+        var rejected = await client.PutAsJsonAsync("/api/shop/ai-key", new { apiKey = "AIzaWrongKey-0123456789_abcd" });
+        Assert.Equal(HttpStatusCode.BadRequest, rejected.StatusCode);
+        Assert.Contains("ai-key-rejected", await rejected.Content.ReadAsStringAsync());
+        Assert.False((await client.GetFromJsonAsync<JsonObject>("/api/shop/advice"))!["aiEnabled"]!.GetValue<bool>());
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PutAsJsonAsync("/api/shop/ai-key", new { apiKey = "short" })).StatusCode);
+
+        checker.Answer = AiKeyCheck.Valid;
+        var saved = await client.PutAsJsonAsync("/api/shop/ai-key", new { apiKey = $"  {ownKey} " });
+        saved.EnsureSuccessStatusCode();
+        var usage = (await saved.Content.ReadFromJsonAsync<JsonObject>())!;
+        Assert.True(usage["aiEnabled"]!.GetValue<bool>());
+        Assert.Equal("shop", usage["keySource"]!.GetValue<string>());
+        Assert.Equal("…WXYZ", usage["keyHint"]!.GetValue<string>());
+
+        var answer = await Advise(client, "dùng key riêng");
+        Assert.Equal("ai", answer["source"]!.GetValue<string>());
+        Assert.Equal([ownKey], fake.Keys);
+
+        // The key is stored encrypted and appears nowhere the owner (or a log reader) can see.
+        using (var scope = app.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<FinPilot.Api.Data.AppDbContext>();
+            Assert.False(await db.UserTokens.AnyAsync(t => t.Value!.Contains("OwnerKey")));
+            Assert.True(await db.UserTokens.AnyAsync(t => t.Name == "GeminiApiKey"));
+        }
+        var audit = (await client.GetFromJsonAsync<JsonObject>("/api/shop/audit?entityType=ai-key"))!;
+        Assert.Single(audit["items"]!.AsArray());
+        Assert.DoesNotContain("OwnerKey", audit.ToJsonString());
+        var logged = JsonNode.Parse(audit["items"]![0]!["afterJson"]!.GetValue<string>())!;
+        Assert.Equal("…WXYZ", logged["aiKey"]!["hint"]!.GetValue<string>());
+
+        (await client.DeleteAsync("/api/shop/ai-key")).EnsureSuccessStatusCode();
+        Assert.False((await client.GetFromJsonAsync<JsonObject>("/api/shop/advice"))!["aiEnabled"]!.GetValue<bool>());
+        Assert.Equal(2, (await client.GetFromJsonAsync<JsonObject>("/api/shop/audit?entityType=ai-key"))!["total"]!.GetValue<int>());
+    }
+
+    [Fact]
+    public async Task TheAppsKeyServesShopsWithoutTheirOwnAndARejectedOwnKeyFallsBackToRules()
+    {
+        var fake = new FakeAdvisor
+        {
+            Answer = _ => [new AdviceDraft { Title = "Dời lương", Changes = [new DraftChange { Kind = "shift", Target = "E2", Date = "2026-11-06" }] }],
+        };
+        await using var app = WithAi(fake);
+        using var client = await ShortShop(app);
+
+        var usage = (await client.GetFromJsonAsync<JsonObject>("/api/shop/advice"))!;
+        Assert.Equal("server", usage["keySource"]!.GetValue<string>());
+        Assert.Null(usage["keyHint"]);
+        await Advise(client);
+        Assert.Equal(["test-key"], fake.Keys);
+
+        (await client.PutAsJsonAsync("/api/shop/ai-key", new { apiKey = "AIzaOwnerKey-0123456789_abcdQRST" })).EnsureSuccessStatusCode();
+        fake.Answer = _ => throw new AdvisorUnavailable("key rejected", keyRejected: true);
+        var answer = await Advise(client, "lần khác");
+        Assert.Equal("rules", answer["source"]!.GetValue<string>());
+        Assert.Contains("đổi key", answer["notice"]!.GetValue<string>());
+        Assert.Equal("AIzaOwnerKey-0123456789_abcdQRST", fake.Keys[^1]);
     }
 }

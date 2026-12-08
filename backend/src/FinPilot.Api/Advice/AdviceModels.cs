@@ -36,7 +36,21 @@ public sealed record AdviceOutcome(decimal LowestBalance, DateOnly LowestBalance
 /// <summary>One way out. The numbers come from the forecast engine, never from the model.</summary>
 public sealed record AdviceOption(string Title, string Reason, Adjustment[] Adjustments, AdviceOutcome Outcome, bool ResolvesShortage);
 
-public sealed record AdviceUsage(bool AiEnabled, int DailyLimit, int RemainingToday);
+/// <param name="KeySource">"shop" = the owner's own key, "server" = the app's key (Ai:Gemini:ApiKey), null = no AI.</param>
+/// <param name="KeyHint">"…AB12" when the owner saved a key.</param>
+public sealed record AdviceUsage(bool AiEnabled, int DailyLimit, int RemainingToday, string? KeySource, string? KeyHint);
+
+public static class KeySource
+{
+    public const string Shop = "shop";
+    public const string Server = "server";
+}
+
+public sealed record AiKeyInput
+{
+    /// <summary>Checked after trimming: a key pasted with spaces around it is fine.</summary>
+    [Required, StringLength(300)] public required string ApiKey { get; init; }
+}
 
 public static class AdviceStatus
 {
@@ -102,11 +116,27 @@ public sealed record DraftPart
 
 public interface IShopAdvisor
 {
-    Task<IReadOnlyList<AdviceDraft>> Suggest(AdviceContext context, CancellationToken ct);
+    /// <param name="apiKey">The key to call the model with; advisors that need none ignore it.</param>
+    Task<IReadOnlyList<AdviceDraft>> Suggest(AdviceContext context, string apiKey, CancellationToken ct);
+}
+
+public enum AiKeyCheck
+{
+    Valid,
+    /// <summary>Google said the key is wrong, disabled or not allowed.</summary>
+    Rejected,
+    /// <summary>Could not tell (network, timeout, quota): the key is accepted and checked again on use.</summary>
+    Unknown,
+}
+
+public interface IAiKeyChecker
+{
+    Task<AiKeyCheck> Check(string apiKey, CancellationToken ct);
 }
 
 /// <summary>The model could not be reached or answered with something unusable. The message is safe to log.</summary>
-public sealed class AdvisorUnavailable(string reason, bool rateLimited = false) : Exception(reason)
+public sealed class AdvisorUnavailable(string reason, bool rateLimited = false, bool keyRejected = false) : Exception(reason)
 {
     public bool RateLimited { get; } = rateLimited;
+    public bool KeyRejected { get; } = keyRejected;
 }

@@ -24,7 +24,7 @@ Sản phẩm đang xây theo spec ([product.md](product.md)). Đề xuất chung
 
 ## 2. AI
 
-- **Spec:** MVP không có AI, không gọi là "dự báo AI". AI sau này chỉ giải thích số do engine tính, không tự tạo số.wdqwdqwdqwdqw
+- **Spec:** MVP không có AI, không gọi là "dự báo AI". AI sau này chỉ giải thích số do engine tính, không tự tạo số.
 - **Form week 3, slide CP2, week 6 Bước 1:** AI chấm điểm sức khỏe tài chính, AI phát hiện bất thường, cảnh báo FOMO real-time.
 - **Cần chốt:** có nhắc AI trong form/slide không; nếu có thì ghi "sau MVP" thế nào?
 

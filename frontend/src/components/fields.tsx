@@ -48,7 +48,7 @@ type TextFieldProps = {
   error?: string
   description?: string
   isOptional?: boolean
-  type?: 'text' | 'email'
+  type?: 'text' | 'email' | 'password'
   placeholder?: string
   autoComplete?: string
   inputMode?: ComponentProps<'input'>['inputMode']

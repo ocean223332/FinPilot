@@ -242,6 +242,8 @@ public sealed class AdviceTests
         var error = await Assert.ThrowsAsync<AdvisorUnavailable>(() => Gemini(busy, "gemini-lite").Suggest(Reference(), "test-key", CancellationToken.None));
         Assert.Equal(2, busy.Urls.Count);
         Assert.False(error.RateLimited);
+        Assert.Contains("gemini-test: HTTP 503 UNAVAILABLE This model is currently experiencing high demand.", error.Message);
+        Assert.Contains("fallback: gemini-lite: HTTP 503", error.Message);
 
         var wrongKey = new Stub(HttpStatusCode.BadRequest, BadKey);
         var rejected = await Assert.ThrowsAsync<AdvisorUnavailable>(() => Gemini(wrongKey, "gemini-lite").Suggest(Reference(), "old-key", CancellationToken.None));

@@ -139,7 +139,7 @@ public sealed class AdviceService(
                         { KeyRejected: true } when modelKey.Source == KeySource.Shop =>
                             "Google không nhận key Gemini của bạn nữa (có thể đã bị xóa hoặc giới hạn). Hãy đổi key. Đây là gợi ý cơ bản do ứng dụng tự tính.",
                         { RateLimited: true } => "Key Gemini đang hết lượt miễn phí. Đây là gợi ý cơ bản do ứng dụng tự tính; thử lại AI sau.",
-                        _ => "Chưa kết nối được dịch vụ AI. Đây là gợi ý cơ bản do ứng dụng tự tính.",
+                        _ => $"Chưa kết nối được dịch vụ AI. Đây là gợi ý cơ bản do ứng dụng tự tính. (Chi tiết: {error.Message.Trim()})",
                     };
                 }
             }

@@ -152,48 +152,107 @@ public sealed class AdviceTests
     }
 
     [Fact]
+    public void ANewReceiptWrittenAsASinglePartIsReadAsItsAmountAndDate()
+    {
+        var context = Reference();
+        var add = new DraftChange { Kind = "add", Direction = "In", Label = "Vay ngắn hạn", Parts = [new DraftPart { Amount = 5 * M, Date = Day(7) }] };
+        var option = AdviceChecker.Evaluate(context, Draft(add));
+        Assert.NotNull(option);
+        Assert.True(option.ResolvesShortage);
+
+        var twoParts = add with { Parts = [new DraftPart { Amount = 3 * M, Date = Day(7) }, new DraftPart { Amount = 2 * M, Date = Day(8) }] };
+        Assert.Null(AdviceChecker.Evaluate(context, Draft(twoParts)));
+    }
+
+    [Fact]
+    public void ThePromptSpellsOutWhenTheBalanceIsBelowZero()
+    {
+        var prompt = JsonNode.Parse(GeminiAdvisor.Prompt(Reference()))!;
+        var spell = prompt["forecast"]!["shortageSpells"]!.AsArray().Single()!;
+        Assert.Equal(Day(7), spell["from"]!.GetValue<string>());
+        Assert.Equal(Day(13), spell["to"]!.GetValue<string>());
+        Assert.Equal(5 * M, spell["maxShortage"]!.GetValue<decimal>());
+    }
+
+    [Fact]
     public void RulesHaveNothingToSayWithoutAShortage()
     {
         var context = Context(Shop(Line("Lương", "Out", 25 * M, 7)));
         Assert.Empty(RuleAdvisor.Build(context));
     }
 
-    private sealed class Stub(HttpStatusCode status, string body) : HttpMessageHandler
+    /// <summary>Answers every call the same way, or per model when <paramref name="byModel"/> names it.</summary>
+    private sealed class Stub(HttpStatusCode status, string body, Dictionary<string, (HttpStatusCode, string)>? byModel = null) : HttpMessageHandler
     {
         public HttpRequestMessage? Request { get; private set; }
         public string? Sent { get; private set; }
+        public List<string> Urls { get; } = [];
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
         {
             Request = request;
+            Urls.Add(request.RequestUri!.ToString());
             Sent = request.Content is null ? null : await request.Content.ReadAsStringAsync(ct);
-            return new HttpResponseMessage(status) { Content = new StringContent(body, Encoding.UTF8, "application/json") };
+            var (code, text) = byModel?.FirstOrDefault(m => request.RequestUri!.AbsolutePath.Contains($"/models/{m.Key}:")).Value ?? default;
+            if (text is null) (code, text) = (status, body);
+            return new HttpResponseMessage(code) { Content = new StringContent(text, Encoding.UTF8, "application/json") };
         }
     }
 
-    private static GeminiAdvisor Gemini(Stub stub) => new(new HttpClient(stub), Options.Create(new AiOptions
+    private static GeminiAdvisor Gemini(Stub stub, string fallback = "") => new(new HttpClient(stub), Options.Create(new AiOptions
     {
-        Gemini = new GeminiOptions { ApiKey = "test-key", Model = "gemini-test", Endpoint = "https://gemini.test/v1beta" },
+        Gemini = new GeminiOptions { ApiKey = "test-key", Model = "gemini-test", FallbackModel = fallback, Endpoint = "https://gemini.test/v1beta" },
     }));
+
+    private static string Reply(JsonObject answer) => new JsonObject
+    {
+        ["candidates"] = new JsonArray(new JsonObject
+        {
+            ["content"] = new JsonObject { ["parts"] = new JsonArray(new JsonObject { ["text"] = answer.ToJsonString() }) },
+        }),
+    }.ToJsonString();
+
+    private static readonly JsonObject ShiftPayroll = new()
+    {
+        ["options"] = new JsonArray(new JsonObject
+        {
+            ["title"] = "Dời lương", ["reason"] = "Hỏi nhân viên",
+            ["changes"] = new JsonArray(new JsonObject { ["kind"] = "shift", ["target"] = "E2", ["date"] = Day(15) }),
+        }),
+    };
+
+    private const string Overloaded = """{"error":{"code":503,"message":"This model is currently experiencing high demand.","status":"UNAVAILABLE"}}""";
+
+    [Theory]
+    [InlineData(HttpStatusCode.ServiceUnavailable)]
+    [InlineData(HttpStatusCode.TooManyRequests)]
+    [InlineData(HttpStatusCode.NotFound)]
+    public async Task ABusyModelHandsOverToTheFallbackModel(HttpStatusCode status)
+    {
+        var stub = new Stub(HttpStatusCode.OK, "{}", new() { ["gemini-test"] = (status, Overloaded), ["gemini-lite"] = (HttpStatusCode.OK, Reply(ShiftPayroll)) });
+        var drafts = await Gemini(stub, "gemini-lite").Suggest(Reference(), "test-key", CancellationToken.None);
+
+        Assert.Equal("E2", Assert.Single(drafts).Changes.Single().Target);
+        Assert.Equal(["https://gemini.test/v1beta/models/gemini-test:generateContent", "https://gemini.test/v1beta/models/gemini-lite:generateContent"], stub.Urls);
+    }
+
+    [Fact]
+    public async Task BothModelsBusyIsUnavailableAndAWrongKeyIsNotTriedTwice()
+    {
+        var busy = new Stub(HttpStatusCode.ServiceUnavailable, Overloaded);
+        var error = await Assert.ThrowsAsync<AdvisorUnavailable>(() => Gemini(busy, "gemini-lite").Suggest(Reference(), "test-key", CancellationToken.None));
+        Assert.Equal(2, busy.Urls.Count);
+        Assert.False(error.RateLimited);
+
+        var wrongKey = new Stub(HttpStatusCode.BadRequest, BadKey);
+        var rejected = await Assert.ThrowsAsync<AdvisorUnavailable>(() => Gemini(wrongKey, "gemini-lite").Suggest(Reference(), "old-key", CancellationToken.None));
+        Assert.True(rejected.KeyRejected);
+        Assert.Single(wrongKey.Urls);
+    }
 
     [Fact]
     public async Task GeminiGetsTheScheduleWithRefsAndASchemaAndItsAnswerIsRead()
     {
-        var answer = new JsonObject
-        {
-            ["options"] = new JsonArray(new JsonObject
-            {
-                ["title"] = "Dời lương", ["reason"] = "Hỏi nhân viên",
-                ["changes"] = new JsonArray(new JsonObject { ["kind"] = "shift", ["target"] = "E2", ["date"] = Day(15) }),
-            }),
-        };
-        var reply = new JsonObject
-        {
-            ["candidates"] = new JsonArray(new JsonObject
-            {
-                ["content"] = new JsonObject { ["parts"] = new JsonArray(new JsonObject { ["text"] = answer.ToJsonString() }) },
-            }),
-        };
-        var stub = new Stub(HttpStatusCode.OK, reply.ToJsonString());
+        var stub = new Stub(HttpStatusCode.OK, Reply(ShiftPayroll));
         var drafts = await Gemini(stub).Suggest(Reference(), "test-key", CancellationToken.None);
 
         Assert.Equal("https://gemini.test/v1beta/models/gemini-test:generateContent", stub.Request!.RequestUri!.ToString());

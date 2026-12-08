@@ -67,8 +67,10 @@ public static class AdviceChecker
             if (Kind(change) == "add")
             {
                 var label = change.Label?.Trim() ?? "";
-                if (change.Direction != "In" || label.Length is 0 or > 200 || !Money(change.Amount, out var amount) ||
-                    !InWindow(context, change.Date, out var date)) return false;
+                // Smaller models sometimes put a new receipt's amount and date in a single "part"; that reads the same.
+                var single = change.Amount is null && change.Date is null && change.Parts is [var only] ? only : null;
+                if (change.Direction != "In" || label.Length is 0 or > 200 || !Money(single?.Amount ?? change.Amount, out var amount) ||
+                    !InWindow(context, single?.Date ?? change.Date, out var date)) return false;
                 changes.Add(new AddEvent(new CashEvent(id, CashDirection.In, amount, date, label)));
                 built.Add(new AddAdjustment { Id = id.ToString(), Direction = "In", Label = label, Amount = amount, Date = date });
                 continue;

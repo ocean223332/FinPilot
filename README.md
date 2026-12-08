@@ -139,7 +139,7 @@ Tùy chọn `FINPILOT_TEST_POSTGRES` trỏ tới PostgreSQL 17 riêng cho test (
 
 CI Ubuntu dùng Docker có sẵn cho PostgreSQL test; đồng thời chạy `npm ci`, `npm test` (Vitest) và build frontend với Node 22.
 
-Test trình duyệt Playwright nằm ở `frontend/e2e` và giả lập API bằng `page.route`, nên không cần backend. Trong thư mục `frontend`: chạy `npx playwright install chromium` một lần, rồi `npm run test:e2e` (tự khởi động `npm run dev`). CI chưa chạy bộ test này.
+Test trình duyệt Playwright nằm ở `frontend/e2e` và giả lập API bằng `page.route`, nên không cần backend. Trong thư mục `frontend`: chạy `npx playwright install chromium` một lần, rồi `npm run test:e2e` (tự khởi động `npm run dev`). CI chạy bộ test này ở job `e2e` (lỗi thì tải `playwright-report` trong artifact của lần chạy); job `frontend` chạy thêm `npm run lint`. Deploy API chỉ chạy khi cả `backend`, `frontend` và `e2e` đều đạt.
 
 ## Triển khai
 

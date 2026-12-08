@@ -52,7 +52,7 @@ Roadmap ghi một số hạng mục là “một phần” hoặc “chưa”, n
 - Xác định cách hoạt động sau nhiều lần sai, thời gian chờ và phản hồi API nhất quán; kiểm thử trường hợp hợp lệ không bị khóa nhầm.
 - Nghiệm thu: vượt ngưỡng bị giới hạn theo cấu hình; hành vi hoạt động trên nhiều instance production; có log vận hành an toàn để phát hiện lạm dụng.
 
-**5. Bổ sung kiểm thử trình duyệt Playwright** — Ưu tiên cao — **Một phần**: `frontend/e2e/finpilot.spec.ts` có 7 test (landing/đăng nhập, lịch + nhập liên tiếp + dự báo, import sửa/loại dòng, mở nhanh kịch bản, lịch sử thay đổi + bảng trước/sau, gợi ý xử lý thiếu tiền mở thành kịch bản, nhập key Gemini riêng) với API giả lập. Còn thiếu: chạy trong CI với API + PostgreSQL test thật và các luồng lỗi
+**5. Bổ sung kiểm thử trình duyệt Playwright** — Ưu tiên cao — **Một phần**: `frontend/e2e/finpilot.spec.ts` có 7 test (landing/đăng nhập, lịch + nhập liên tiếp + dự báo, import sửa/loại dòng, mở nhanh kịch bản, lịch sử thay đổi + bảng trước/sau, gợi ý xử lý thiếu tiền mở thành kịch bản, nhập key Gemini riêng) với API giả lập, chạy trong CI (job `e2e`). Còn thiếu: chạy với API + PostgreSQL test thật và các luồng lỗi
 
 - Thiết lập project E2E trong frontend và cách chạy ổn định trong CI, dùng database test riêng.
 - Bao phủ luồng chính: đăng ký/đăng nhập, tạo shop, nhập số dư và nghĩa vụ, xem dự báo, tạo/so sánh kịch bản, preview/commit import, đăng xuất/khôi phục phiên.

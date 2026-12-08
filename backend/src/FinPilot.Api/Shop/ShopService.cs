@@ -95,6 +95,8 @@ public sealed partial class ShopService(AppDbContext db, IOptions<MvcJsonOptions
         ("upsert", "stock-document") => "Thêm hoặc cập nhật phiếu kho",
         ("remove", "stock-document") => "Xóa phiếu kho",
         ("replace", "shop") => "Thay thế dữ liệu cửa hàng",
+        ("upsert", "ai-key") => "Lưu key Gemini của shop",
+        ("remove", "ai-key") => "Xóa key Gemini của shop",
         _ => $"{action} {entityType}"
     };
 
@@ -413,6 +415,14 @@ public sealed partial class ShopService(AppDbContext db, IOptions<MvcJsonOptions
         obligation = response.Obligations.SingleOrDefault(x => x.Id == id),
         scenario = response.Scenarios.SingleOrDefault(x => x.Id == id)
     }, Json);
+
+    /// <summary>An audit row for a change kept outside the shop tables (the owner's AI key). Only the key's hint is logged.</summary>
+    public async Task RecordAudit(string owner, string action, string entityType, string? before, string after, CancellationToken ct)
+    {
+        var shop = await db.Shops.AsNoTracking().SingleOrDefaultAsync(x => x.OwnerUserId == owner, ct) ?? throw NoShop();
+        AddAudit(shop, action, entityType, shop.Id, before, after);
+        await db.SaveChangesAsync(ct);
+    }
 
     private void AddAudit(Domain.Shop shop, string action, string entityType, Guid entityId, string? before, string after) =>
         db.AuditLogs.Add(new AuditLog

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { ArrowRight, Lightbulb, X } from 'lucide-react'
+import { ArrowRight, KeyRound, Lightbulb, X } from 'lucide-react'
 import { Badge } from '@astryxdesign/core/Badge'
 import { Banner } from '@astryxdesign/core/Banner'
 import { Button } from '@astryxdesign/core/Button'
@@ -16,6 +16,7 @@ import { formatDayMonth } from '@/lib/date'
 import { formatVnd } from '@/lib/money'
 import type { CashEvent } from '@/lib/types'
 import { describeAdjustment } from '../scenarios/describe'
+import { AiKeyDialog } from './AiKeyDialog'
 
 function errorText(e: unknown): string {
   if (e instanceof ApiError && e.status === 0) return 'Không kết nối được máy chủ. Thử lại sau.'
@@ -49,6 +50,7 @@ export function AdvicePanel() {
   const [error, setError] = useState<string | null>(null)
   const [answer, setAnswer] = useState<{ fingerprint: string; response: AdviceResponse } | null>(null)
   const [dismissed, setDismissed] = useState<Set<number>>(() => new Set())
+  const [keyOpen, setKeyOpen] = useState(false)
 
   useEffect(() => {
     const c = new AbortController()
@@ -112,13 +114,25 @@ export function AdvicePanel() {
         />
       </div>
 
-      <p className="text-xs text-secondary">
-        {ai
-          ? `Tên khoản, số tiền, ngày và số liệu kho được gửi tới Google Gemini để tạo gợi ý; không gửi email hay tài khoản. ${
-              spent ? 'Hôm nay đã hết lượt AI, ứng dụng sẽ dùng gợi ý cơ bản.' : `Còn ${usage!.remainingToday}/${usage!.dailyLimit} lượt AI hôm nay.`
-            }`
-          : 'Chưa bật AI: ứng dụng dùng gợi ý cơ bản, tính trên máy chủ, không gửi dữ liệu ra ngoài.'}
-      </p>
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <p className="min-w-0 flex-1 basis-64 text-xs text-secondary">
+          {ai
+            ? `${usage!.keySource === 'shop' ? `Đang dùng key Gemini của bạn (${usage!.keyHint ?? ''}). ` : ''}Tên khoản, số tiền, ngày và số liệu kho được gửi tới Google Gemini để tạo gợi ý; không gửi email hay tài khoản. ${
+                spent ? 'Hôm nay đã hết lượt AI, ứng dụng sẽ dùng gợi ý cơ bản.' : `Còn ${usage!.remainingToday}/${usage!.dailyLimit} lượt AI hôm nay.`
+              }`
+            : 'Chưa bật AI: ứng dụng dùng gợi ý cơ bản, tính trên máy chủ, không gửi dữ liệu ra ngoài. Có key Gemini (miễn phí) thì gợi ý sẽ do AI đề xuất.'}
+        </p>
+        {usage && (
+          <Button
+            variant="ghost"
+            size="sm"
+            icon={<Icon icon={KeyRound} />}
+            label={usage.keySource === 'shop' ? 'Đổi key Gemini' : 'Dùng key Gemini của bạn'}
+            onClick={() => setKeyOpen(true)}
+          />
+        )}
+      </div>
+      <AiKeyDialog open={keyOpen} usage={usage} onClose={() => setKeyOpen(false)} onChange={setUsage} />
 
       <div aria-live="polite" className="grid gap-4">
         {error && <p className="text-sm font-medium text-shortage">{error}</p>}

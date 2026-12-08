@@ -32,8 +32,11 @@ public sealed class ShopController(ShopService service, AdviceService advice) : 
         service.ReadAudit(Owner, page, pageSize, entityType, action, ct);
 
     // Suggestions for a coming shortage: GET says whether AI is on and how many calls are left today; POST asks for options.
-    [HttpGet("advice")] public AdviceUsage AdviceUsage() => advice.Usage(Owner);
+    [HttpGet("advice")] public Task<AdviceUsage> AdviceUsage() => advice.Usage(Owner);
     [HttpPost("advice")] public Task<AdviceResponse> Advice(AdviceRequest input, CancellationToken ct) => advice.Suggest(Owner, input, ct);
+    // The owner's own Gemini key (encrypted; only a hint is ever returned). Without one, the app's key or the built-in rules are used.
+    [HttpPut("ai-key")] public Task<AdviceUsage> SaveAiKey(AiKeyInput input, CancellationToken ct) => advice.SaveKey(Owner, input, ct);
+    [HttpDelete("ai-key")] public Task<AdviceUsage> RemoveAiKey(CancellationToken ct) => advice.RemoveKey(Owner, ct);
 
     [HttpGet("inventory")] public Task<InventoryResponse> Inventory(CancellationToken ct) => service.ReadInventory(Owner, ct);
     [HttpPut("inventory/products/{id:guid}")] public Task<InventoryResponse> Product(Guid id, ProductInput input, CancellationToken ct) => service.SaveProduct(Owner, id, input, ct);

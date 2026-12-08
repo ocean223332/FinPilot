@@ -37,6 +37,8 @@ public sealed class AdviceQuota
 public sealed class AdviceService(
     ShopService shops,
     IShopAdvisor ai,
+    IAiKeyChecker checker,
+    AiKeyStore keys,
     RuleAdvisor rules,
     AdviceQuota quota,
     IMemoryCache cache,
@@ -46,41 +48,80 @@ public sealed class AdviceService(
 {
     private static readonly TimeZoneInfo Vietnam = TimeZoneInfo.FindSystemTimeZoneById("Asia/Ho_Chi_Minh");
     private AiOptions Settings => options.Value;
-    private bool AiEnabled => Settings.Gemini.IsConfigured;
 
     private DateOnly Today => DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(clock.GetUtcNow(), Vietnam).DateTime);
 
-    public AdviceUsage Usage(string owner) =>
-        new(AiEnabled, Settings.DailyLimit, AiEnabled ? quota.Remaining(owner, Today, Settings.DailyLimit) : 0);
+    private sealed record ModelKey(string? Value, string? Source, string? Hint);
+
+    /// <summary>The owner's own key first, then the app's key (Ai:Gemini:ApiKey), else no AI.</summary>
+    private async Task<ModelKey> Key(string owner)
+    {
+        if (await keys.Read(owner) is { } own) return new ModelKey(own, KeySource.Shop, AiKeyStore.HintOf(own));
+        return Settings.Gemini.IsConfigured ? new ModelKey(Settings.Gemini.ApiKey, KeySource.Server, null) : new ModelKey(null, null, null);
+    }
+
+    private AdviceUsage UsageOf(string owner, ModelKey key) => key.Value is null
+        ? new AdviceUsage(false, Settings.DailyLimit, 0, null, null)
+        : new AdviceUsage(true, Settings.DailyLimit, quota.Remaining(owner, Today, Settings.DailyLimit), key.Source, key.Hint);
+
+    public async Task<AdviceUsage> Usage(string owner) => UsageOf(owner, await Key(owner));
+
+    /// <summary>Saves the owner's own Gemini key after asking Google whether it works. A key Google rejects is not saved.</summary>
+    public async Task<AdviceUsage> SaveKey(string owner, AiKeyInput input, CancellationToken ct)
+    {
+        var value = input.ApiKey.Trim();
+        if (value.Length is < 20 or > 200 || !value.All(c => char.IsAsciiLetterOrDigit(c) || c is '_' or '-'))
+            throw new ShopProblem(400, "Key không đúng dạng. Copy lại nguyên key từ Google AI Studio (thường bắt đầu bằng AIza).", "ai-key-format");
+        if (await checker.Check(value, ct) == AiKeyCheck.Rejected)
+            throw new ShopProblem(400, "Google không nhận key này. Kiểm tra lại key trong Google AI Studio.", "ai-key-rejected");
+        var before = await keys.Hint(owner);
+        await shops.RecordAudit(owner, "upsert", "ai-key", HintJson(before), HintJson(AiKeyStore.HintOf(value))!, ct);
+        await keys.Save(owner, value);
+        return await Usage(owner);
+    }
+
+    public async Task<AdviceUsage> RemoveKey(string owner, CancellationToken ct)
+    {
+        if (await keys.Hint(owner) is { } before)
+        {
+            await shops.RecordAudit(owner, "remove", "ai-key", HintJson(before), HintJson(null)!, ct);
+            await keys.Remove(owner);
+        }
+        return await Usage(owner);
+    }
+
+    private static string? HintJson(string? hint) =>
+        hint is null ? """{"aiKey":null}""" : JsonSerializer.Serialize(new { aiKey = new { hint } });
 
     public async Task<AdviceResponse> Suggest(string owner, AdviceRequest request, CancellationToken ct)
     {
+        var modelKey = await Key(owner);
         var shop = await shops.Read(owner, ct);
         if (Baseline.From(shop) is not { } input)
-            return new AdviceResponse(AdviceStatus.NoBalance, AdviceSource.None, null, null, [], Usage(owner));
+            return new AdviceResponse(AdviceStatus.NoBalance, AdviceSource.None, null, null, [], UsageOf(owner, modelKey));
         var baseline = CashForecaster.Run(input);
         if (baseline.FirstShortageDate is null)
-            return new AdviceResponse(AdviceStatus.NoShortage, AdviceSource.None, null, AdviceOutcome.Of(baseline), [], Usage(owner));
+            return new AdviceResponse(AdviceStatus.NoShortage, AdviceSource.None, null, AdviceOutcome.Of(baseline), [], UsageOf(owner, modelKey));
 
         var today = Today;
         var context = new AdviceContext(today, input, baseline, Baseline.Describe(input, shop), await Products(owner, today, ct),
             string.IsNullOrWhiteSpace(request.Note) ? null : request.Note.Trim());
 
-        var key = $"advice:{owner}:{Fingerprint(context)}";
-        if (cache.TryGetValue(key, out AdviceResponse? cached) && cached is not null) return cached with { Usage = Usage(owner) };
+        var cacheKey = $"advice:{owner}:{Fingerprint(context)}";
+        if (cache.TryGetValue(cacheKey, out AdviceResponse? cached) && cached is not null) return cached with { Usage = UsageOf(owner, modelKey) };
 
         string? notice = null;
-        if (AiEnabled)
+        if (modelKey.Value is { } apiKey)
         {
             if (quota.TryTake(owner, today, Settings.DailyLimit))
             {
                 try
                 {
-                    var picked = AdviceChecker.Pick(context, await ai.Suggest(context, ct));
+                    var picked = AdviceChecker.Pick(context, await ai.Suggest(context, apiKey, ct));
                     if (picked.Length > 0)
                     {
-                        var answer = new AdviceResponse(AdviceStatus.Ok, AdviceSource.Ai, null, AdviceOutcome.Of(baseline), picked, Usage(owner));
-                        cache.Set(key, answer, TimeSpan.FromHours(6));
+                        var answer = new AdviceResponse(AdviceStatus.Ok, AdviceSource.Ai, null, AdviceOutcome.Of(baseline), picked, UsageOf(owner, modelKey));
+                        cache.Set(cacheKey, answer, TimeSpan.FromHours(6));
                         return answer;
                     }
                     log.LogInformation("AI advice produced no option that passed the checks.");
@@ -89,10 +130,14 @@ public sealed class AdviceService(
                 catch (AdvisorUnavailable error)
                 {
                     quota.Refund(owner, today);
-                    log.LogWarning("AI advice unavailable: {Reason}", error.Message);
-                    notice = error.RateLimited
-                        ? "Dịch vụ AI miễn phí đang hết lượt. Đây là gợi ý cơ bản do ứng dụng tự tính; thử lại AI sau."
-                        : "Chưa kết nối được dịch vụ AI. Đây là gợi ý cơ bản do ứng dụng tự tính.";
+                    log.LogWarning("AI advice unavailable ({Source} key): {Reason}", modelKey.Source, error.Message);
+                    notice = error switch
+                    {
+                        { KeyRejected: true } when modelKey.Source == KeySource.Shop =>
+                            "Google không nhận key Gemini của bạn nữa (có thể đã bị xóa hoặc giới hạn). Hãy đổi key. Đây là gợi ý cơ bản do ứng dụng tự tính.",
+                        { RateLimited: true } => "Key Gemini đang hết lượt miễn phí. Đây là gợi ý cơ bản do ứng dụng tự tính; thử lại AI sau.",
+                        _ => "Chưa kết nối được dịch vụ AI. Đây là gợi ý cơ bản do ứng dụng tự tính.",
+                    };
                 }
             }
             else
@@ -101,9 +146,9 @@ public sealed class AdviceService(
             }
         }
 
-        var options = AdviceChecker.Pick(context, await rules.Suggest(context, ct));
+        var options = AdviceChecker.Pick(context, await rules.Suggest(context, "", ct));
         return new AdviceResponse(options.Length > 0 ? AdviceStatus.Ok : AdviceStatus.NoOptions, AdviceSource.Rules, notice,
-            AdviceOutcome.Of(baseline), options, Usage(owner));
+            AdviceOutcome.Of(baseline), options, UsageOf(owner, modelKey));
     }
 
     /// <summary>Stock on hand and what sold in the last 30 days, so advice about buying stock can tell slow lines from fast ones.</summary>

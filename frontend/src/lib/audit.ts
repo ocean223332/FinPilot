@@ -21,6 +21,7 @@ export const ENTITY_LABELS: Record<string, string> = {
   product: 'Sản phẩm',
   'stock-document': 'Phiếu kho',
   shop: 'Cửa hàng',
+  'ai-key': 'Key Gemini',
 }
 
 export function actionLabel(action: string): string {
@@ -28,7 +29,7 @@ export function actionLabel(action: string): string {
 }
 
 /** Where each entity sits in the audit snapshot. */
-const SNAPSHOT_KEY: Record<string, string> = { obligation: 'obligation', scenario: 'scenario', product: 'product', 'stock-document': 'document' }
+const SNAPSHOT_KEY: Record<string, string> = { obligation: 'obligation', scenario: 'scenario', product: 'product', 'stock-document': 'document', 'ai-key': 'aiKey' }
 
 /**
  * The badge for one entry. The server logs both a new record and an edit as "upsert"; the before snapshot tells them
@@ -126,6 +127,7 @@ const FIELDS: { path: string; label: string; format?: 'money' | 'date' | 'count'
   { path: 'document.total', label: 'Tổng tiền phiếu', format: 'money' },
   { path: 'document.cash.date', label: 'Ngày thu/chi tiền', format: 'date' },
   { path: 'document.cash.settled', label: 'Đã thu/chi xong', format: 'bool' },
+  { path: 'aiKey.hint', label: 'Key (4 ký tự cuối)' },
   { path: 'obligationCount', label: 'Số khoản thu–chi', format: 'count' },
   { path: 'totalAmount', label: 'Tổng tiền các khoản', format: 'money' },
   { path: 'totalPaid', label: 'Tổng đã thanh toán', format: 'money' },

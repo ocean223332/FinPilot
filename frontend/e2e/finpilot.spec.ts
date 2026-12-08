@@ -143,7 +143,7 @@ test.describe('FinPilot MVP Core E2E Tests', () => {
 
   test('Shortage advice: options computed by the server open as a scenario draft', async ({ page }) => {
     await mockShortShop(page)
-    const usage = { aiEnabled: true, dailyLimit: 10, remainingToday: 10 }
+    const usage = { aiEnabled: true, dailyLimit: 10, remainingToday: 10, keySource: 'server', keyHint: null }
     let note: unknown = undefined
     await page.route('**/api/shop/advice', async (route) => {
       if (route.request().method() === 'GET') return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(usage) })
@@ -181,6 +181,44 @@ test.describe('FinPilot MVP Core E2E Tests', () => {
     await expect(page.getByRole('heading', { name: 'Kịch bản mới' })).toBeVisible()
     await expect(page.locator('#scenario-name')).toHaveValue('Dời lương sang 17/11')
     await expect(page.getByText(/Dời “Lương” từ 09\/11 sang 17\/11/)).toBeVisible()
+  })
+
+  test('Owner adds their own Gemini key from the advice panel', async ({ page }) => {
+    await mockShortShop(page)
+    await page.route('**/api/shop/advice', (route) =>
+      route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ aiEnabled: false, dailyLimit: 10, remainingToday: 0, keySource: null, keyHint: null }) }),
+    )
+    const sent: string[] = []
+    await page.route('**/api/shop/ai-key', async (route) => {
+      expect(route.request().headers()['x-csrf-token']).toBe('mock-csrf-token')
+      const apiKey = route.request().postDataJSON().apiKey as string
+      sent.push(apiKey)
+      if (apiKey.includes('Wrong')) {
+        return route.fulfill({
+          status: 400,
+          contentType: 'application/problem+json',
+          body: JSON.stringify({ status: 400, title: 'Google không nhận key này. Kiểm tra lại key trong Google AI Studio.', type: 'https://finpilot.app/problems/ai-key-rejected' }),
+        })
+      }
+      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ aiEnabled: true, dailyLimit: 10, remainingToday: 10, keySource: 'shop', keyHint: '…WXYZ' }) })
+    })
+
+    await page.goto('/#du-bao')
+    await expect(page.getByText(/Chưa bật AI/)).toBeVisible()
+    await page.getByRole('button', { name: 'Dùng key Gemini của bạn' }).click()
+    const dialog = page.getByRole('dialog')
+    await expect(dialog.getByRole('link', { name: 'Google AI Studio' })).toHaveAttribute('href', 'https://aistudio.google.com/apikey')
+
+    await dialog.getByLabel('API key').fill('AIzaWrongKey0123456789')
+    await dialog.getByRole('button', { name: 'Lưu key' }).click()
+    await expect(dialog.getByText('Google không nhận key này', { exact: false })).toBeVisible()
+
+    await dialog.getByLabel('API key').fill('AIzaOwnerKey0123456789WXYZ')
+    await dialog.getByRole('button', { name: 'Lưu key' }).click()
+    await expect(page.getByRole('dialog')).toBeHidden()
+    await expect(page.getByText(/Đang dùng key Gemini của bạn \(…WXYZ\)/)).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Đổi key Gemini' })).toBeVisible()
+    expect(sent).toEqual(['AIzaWrongKey0123456789', 'AIzaOwnerKey0123456789WXYZ'])
   })
 
   test('Scenario quick start opens the builder on the chosen assumption', async ({ page }) => {

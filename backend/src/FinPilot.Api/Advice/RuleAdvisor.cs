@@ -14,7 +14,7 @@ public sealed class RuleAdvisor : IShopAdvisor
     private const int MaxDelayDays = 30;
     private static readonly CultureInfo Vi = CultureInfo.GetCultureInfo("vi-VN");
 
-    public Task<IReadOnlyList<AdviceDraft>> Suggest(AdviceContext context, CancellationToken ct) => Task.FromResult(Build(context));
+    public Task<IReadOnlyList<AdviceDraft>> Suggest(AdviceContext context, string apiKey, CancellationToken ct) => Task.FromResult(Build(context));
 
     public static IReadOnlyList<AdviceDraft> Build(AdviceContext context)
     {

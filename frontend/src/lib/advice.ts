@@ -23,6 +23,10 @@ export interface AdviceUsage {
   aiEnabled: boolean
   dailyLimit: number
   remainingToday: number
+  /** shop = the owner's own Gemini key, server = the app's key, null = no AI (built-in suggestions only). */
+  keySource: 'shop' | 'server' | null
+  /** "…AB12" when the owner saved a key. The key itself never comes back. */
+  keyHint: string | null
 }
 
 export interface AdviceResponse {
@@ -48,6 +52,15 @@ function isAdvice(body: unknown): body is AdviceResponse {
 
 export function fetchAdviceUsage(signal?: AbortSignal): Promise<AdviceUsage> {
   return request('GET', '/api/shop/advice', { signal, expect: isUsage })
+}
+
+/** Saves the owner's own Gemini key; the server asks Google first and refuses a key Google rejects (400, `ai-key-rejected`). */
+export function saveAiKey(apiKey: string): Promise<AdviceUsage> {
+  return request('PUT', '/api/shop/ai-key', { json: { apiKey }, expect: isUsage })
+}
+
+export function removeAiKey(): Promise<AdviceUsage> {
+  return request('DELETE', '/api/shop/ai-key', { expect: isUsage })
 }
 
 /** Asks for ways out of the coming shortage. Nothing in the shop changes. */

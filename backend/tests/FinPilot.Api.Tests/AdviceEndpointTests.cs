@@ -165,7 +165,7 @@ public sealed partial class ShopTests
     [Fact]
     public async Task AnOwnersOwnKeyIsCheckedEncryptedUsedBeforeTheAppsKeyAndNeverShown()
     {
-        const string ownKey = "AIzaOwnerKey-0123456789_abcdWXYZ";
+        const string ownKey = "AQ.OwnerKey-0123456789_abcdWXYZ"; // the newer AI Studio key shape
         var fake = new FakeAdvisor
         {
             Answer = _ => [new AdviceDraft { Title = "Dời lương", Changes = [new DraftChange { Kind = "shift", Target = "E2", Date = "2026-11-06" }] }],
@@ -184,6 +184,7 @@ public sealed partial class ShopTests
         Assert.Contains("ai-key-rejected", await rejected.Content.ReadAsStringAsync());
         Assert.False((await client.GetFromJsonAsync<JsonObject>("/api/shop/advice"))!["aiEnabled"]!.GetValue<bool>());
         Assert.Equal(HttpStatusCode.BadRequest, (await client.PutAsJsonAsync("/api/shop/ai-key", new { apiKey = "short" })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PutAsJsonAsync("/api/shop/ai-key", new { apiKey = "AQ.Owner Key 0123456789 abcd" })).StatusCode);
 
         checker.Answer = AiKeyCheck.Valid;
         var saved = await client.PutAsJsonAsync("/api/shop/ai-key", new { apiKey = $"  {ownKey} " });

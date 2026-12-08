@@ -79,7 +79,12 @@ export function RevenueScreen() {
   const current = settled?.key === key ? settled : null
   const report = current?.report ?? settled?.report ?? null
 
-  const header = <PageHeader title="Doanh thu" />
+  const header = (
+    <PageHeader
+      title="Doanh thu"
+      description={<>Tổng hợp từ các phiếu bán hàng trong Kho hàng. Không bắt buộc: dự báo chỉ dựa vào <a href="#lich" className="font-semibold text-accent underline underline-offset-2">Lịch thu–chi</a>.</>}
+    />
+  )
   const controls = (
     <div role="group" aria-label="Khoảng thời gian" className="flex flex-wrap gap-2">
       {RANGES.map((r) => (

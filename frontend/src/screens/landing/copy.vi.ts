@@ -133,7 +133,7 @@ export const VI: Copy = {
   checklist: {
     eyebrow: 'Cách dùng',
     title: ['Kiểm tra ', 'hai phút', ' trước khi nhập hàng.'] as Marked,
-    lede: 'Phi công không cất cánh theo trí nhớ. Chủ shop sắp chuyển 80 triệu cũng đừng đoán. Đánh dấu lần lượt bốn bước, cũng là bốn bước FinPilot làm giúp bạn.',
+    lede: 'Sắp chuyển 80 triệu cho nhà cung cấp thì đừng đoán. Đánh dấu lần lượt bốn bước, cũng là bốn bước FinPilot làm giúp bạn.',
     head: 'Trước khi nhập hàng',
     count: (n: number, total: number) => (n === total ? `${total}/${total}, yên tâm nhập hàng` : `Xong ${n}/${total} bước`),
     progress: 'Số bước đã xong',
@@ -164,7 +164,7 @@ export const VI: Copy = {
   caseFile: {
     eyebrow: 'Hồ sơ FP-26-029',
     title: ['Tháng shop ', 'trễ lương', '.'] as Marked,
-    lede: 'Một tiệm gốm giả định, một tháng rất bình thường. Chúng tôi mở hộp đen dòng tiền của tiệm và phát lại hai lần: một lần đúng như đã xảy ra, một lần có FinPilot ngồi ghế phụ.',
+    lede: 'Một tiệm gốm giả định, một tháng rất bình thường, kể lại hai lần: một lần đúng như đã xảy ra, một lần có FinPilot tính trước.',
     findings: [
       { k: 'Phát hiện 1 · Báo trước', v: '24 ngày', text: 'từ lúc trả tiền hàng tới ngày không đủ tiền trả lương. Bản dự báo thấy ngay từ ngày đầu.' },
       { k: 'Phát hiện 2 · Khoản hụt', v: '12,8 triệu', text: 'thiếu đúng ngày trả lương. Chưa bằng một tuần doanh thu, mà không có dự báo thì không ai thấy.' },
@@ -173,13 +173,13 @@ export const VI: Copy = {
   },
 
   blackBox: {
-    recorder: 'Hộp đen dòng tiền',
+    recorder: 'Nhật ký dòng tiền',
     unit: 'TRIỆU',
     day: (n: number) => `Ngày ${n}`,
     fictional: 'giả định',
     channel: 'Kênh phát lại',
     channels: { a: 'Như đã xảy ra', b: 'Có FinPilot' },
-    replay: 'Phát lại băng',
+    replay: 'Xem lại',
     transcript: 'Ghi âm + sổ quỹ',
     time: (day: number, hhmm: string) => {
       const d = tapeDay(day)
@@ -189,7 +189,7 @@ export const VI: Copy = {
     sent: 'Đã chuyển',
     balance: (v: number) => `${v < 0 ? '−' : ''}${compact.format(Math.abs(v) / 1e6)} tr`,
     short: (v: number) => `Thiếu ${compact.format(v / 1e6)} tr`,
-    endOfTape: 'Hết băng',
+    endOfTape: 'Hết tháng',
     tapes: {
       a: [
         ['Sổ quỹ', 'Số dư đầu tháng'],
@@ -255,14 +255,14 @@ export const VI: Copy = {
     fares: [
       {
         tier: 'Basic',
-        level: 'FL000 · Dưới đất',
+        level: 'Mới bắt đầu',
         for: 'Cho shop mới bắt đầu.',
         list: ['Theo dõi thu – chi', 'Quản lý dữ liệu tài chính', 'Báo cáo cơ bản', 'Giới hạn số danh mục hàng hoá'],
         cta: 'Chọn Glider',
       },
       {
         tier: 'Pro',
-        level: 'FL180 · Đang lên',
+        level: 'Đang lớn',
         for: 'Cho shop tháng nào cũng nhập hàng.',
         list: ['Mọi thứ của Glider', 'Dự báo dòng tiền', 'Mô phỏng tài chính', 'Báo cáo kết quả theo ngày, tuần hoặc tháng'],
         cta: 'Chọn Pilot',
@@ -270,7 +270,7 @@ export const VI: Copy = {
       },
       {
         tier: 'Pro · mua năm',
-        level: 'FL350 · Bay ổn định',
+        level: 'Ổn định',
         for: 'Cho shop muốn nhìn xa hơn.',
         list: ['Mọi thứ của Pilot', 'Dự báo xa 1–2 tháng', 'Cảnh báo rủi ro', 'Trả một lần, dùng cả năm'],
         cta: 'Chọn Fleet',
@@ -281,7 +281,7 @@ export const VI: Copy = {
   faq: {
     eyebrow: 'Hỏi đáp',
     title: ['Câu hỏi ', 'thường gặp', '.'] as Marked,
-    radio: 'TẦN SỐ 121,5 · ĐANG NGHE',
+    radio: 'HỎI GÌ CŨNG ĐƯỢC',
     tower: 'ĐÁP',
     questions: [
       {

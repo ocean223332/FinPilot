@@ -143,7 +143,7 @@ export function DocumentComposer({ kind, initial, onSaved }: { kind: Kind; initi
       info={
         <>
           <Field id={`${uid}-date`} label="Ngày" error={showErrors ? errors.date : undefined}>
-            <DateInput id={`${uid}-date`} value={date} max={today} onChange={(e) => setDate(e.target.value)} invalid={showErrors && Boolean(errors.date)} describedBy={`${uid}-date-error`} />
+            <DateInput id={`${uid}-date`} value={date} max={today} onValueChange={(v) => setDate(v)} invalid={showErrors && Boolean(errors.date)} describedBy={`${uid}-date-error`} />
           </Field>
           <div role="group" aria-label="Chọn nhanh ngày" className="-mt-2 flex flex-wrap gap-1.5">
             {dateShortcuts.map((s) => (
@@ -244,7 +244,7 @@ export function DocumentComposer({ kind, initial, onSaved }: { kind: Kind; initi
             {later && (
               <>
                 <Field id={`${uid}-pay`} label={kind === 'in' ? 'Hạn trả tiền' : 'Ngày tiền về'} error={showErrors ? errors.payDate || undefined : undefined}>
-                  <DateInput id={`${uid}-pay`} value={payDate} min={date} onChange={(e) => setPayDate(e.target.value)} invalid={showErrors && Boolean(errors.payDate)} describedBy={`${uid}-pay-error`} />
+                  <DateInput id={`${uid}-pay`} value={payDate} min={date} onValueChange={(v) => setPayDate(v)} invalid={showErrors && Boolean(errors.payDate)} describedBy={`${uid}-pay-error`} />
                 </Field>
                 <div role="group" aria-label="Chọn nhanh hạn" className="-mt-2 flex flex-wrap gap-1.5">
                   {dueShortcuts.map((s) => (

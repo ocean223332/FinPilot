@@ -77,6 +77,12 @@ Mỗi thay đổi một dòng, dẫn tới phản hồi gây ra nó.
 | 8 | Chạy thử nội bộ (tiệm chè trước Tết) | Gợi ý cơ bản chỉ đưa 3 cách dời, cách nào cũng vẫn thiếu | Không xét khoản sau ngày thiếu đầu tiên, không nói cần thêm bao nhiêu | Xét tới ngày thiếu nhiều nhất; khi dời không đủ thì nêu "Cần thêm X trước ngày …"; lý do không còn nói quá | `0947f5b` |
 | 9 | Chạy thử nội bộ (tiệm chè trước Tết) | Kịch bản không thử được tiền vào (vay, khách cọc) | Chỉ thêm được khoản chi | Thêm mục "Thêm khoản thu" | `0947f5b` |
 | 10 | Chạy thử nội bộ | Máy để tiếng Anh vẫn mở landing tiếng Anh | Theo ngôn ngữ trình duyệt | Mặc định tiếng Việt, vẫn nhớ lựa chọn EN | `0947f5b` |
+| 11 | Chạy thử nội bộ (shop mới) | Shop mới không biết bắt đầu từ đâu | Chỉ có ô số dư và một danh sách trống | Khung "Bắt đầu trong 3 bước": số tiền đang có → khoản thu đều đặn → khoản chi lớn, mỗi bước mở sẵn form; có nút xem shop mẫu | `2dee17c` |
+| 12 | Chạy thử nội bộ (shop mới) | Tiền sàn về mỗi tuần phải nhập tay từng lần | Mỗi khoản một lần nhập | Mục "Lặp lại" hàng tuần / 2 tuần / hàng tháng tới một ngày, xem trước các ngày sẽ thêm | `2dee17c` |
+| 13 | Chạy thử nội bộ | Trình duyệt tiếng Anh hiện ngày tháng/ngày/năm | Ô ngày theo ngôn ngữ trình duyệt | Luôn dd/mm/yyyy; gõ được `25/12`, `25122026`, vẫn có nút mở lịch | `2dee17c` |
+| 14 | Chạy thử nội bộ | "Tính đến hết ngày" (mặc định hôm qua) khó hiểu | Hỏi ngày chốt số dư | Hỏi "Số tiền này đếm lúc nào?": sáng nay / tối nay / ngày khác, ghi rõ dự báo bắt đầu từ ngày nào | `2dee17c` |
+| 15 | Chạy thử nội bộ | Không rõ Kho hàng, Doanh thu có bắt buộc không | Không có giải thích | Đầu màn ghi "Không bắt buộc", nói phiếu trả/thu sau tự vào Lịch thu–chi | `2dee17c` |
+| 16 | Mô phỏng | Landing tiếng Anh nhiều ẩn dụ hàng không khó hiểu ("check the terrain", "cruising altitude") | Tiêu đề, mô tả và nút theo chủ đề máy bay | Câu thường, cùng ý với bản tiếng Việt; bản tiếng Việt bỏ nốt "hộp đen", "phi công", mức bay FL | `79eb45d` |
 
 ## Nháp trả lời form week 6
 

@@ -163,7 +163,7 @@ export function Fares() {
               <g key={i} className={cn('fp-climb-wp', i <= active && flying && 'fp-climb-wp-on')}>
                 <circle cx={p.x} cy={p.y} r={6} />
                 <text x={p.x + 12} y={p.y - 10}>
-                  {t.fares[i].level.split(' ')[0]}
+                  {t.fares[i].level}
                 </text>
               </g>
             ))}

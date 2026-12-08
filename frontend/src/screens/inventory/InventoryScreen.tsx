@@ -119,7 +119,15 @@ export function InventoryScreen() {
 
   return (
     <div className="grid gap-5 lg:gap-6">
-      <PageHeader title="Kho hàng" />
+      <PageHeader
+        title="Kho hàng"
+        description={
+          <>
+            Không bắt buộc: chỉ dùng khi bạn muốn theo dõi hàng tồn. Dự báo không cần kho hàng. Phiếu nhập hàng trả sau hay đơn bán thu sau sẽ tự
+            thêm một khoản vào <a href="#lich" className="font-semibold text-accent underline underline-offset-2">Lịch thu–chi</a>.
+          </>
+        }
+      />
       {notice && <NoticeBar notice={notice} onClose={() => setNotice(null)} />}
 
       {!empty && <Shortcuts />}

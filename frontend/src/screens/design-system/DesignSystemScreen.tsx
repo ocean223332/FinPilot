@@ -82,7 +82,7 @@ const COLOURS: [string, string, string][] = [
 
 const TYPE: [string, string, string][] = [
   ['.display-title', 'display-title', 'Check the terrain before you restock.'],
-  ['.display-heading', 'display-heading', 'Pick your cruising altitude.'],
+  ['.display-heading', 'display-heading', 'Pick the plan that fits your shop.'],
   ['.verdict-text', 'verdict-text', 'Bạn dự kiến thiếu 5 triệu vào ngày 01/11 (sau 7 ngày).'],
   ['.figure', 'figure text-[2rem]', '−12.400.000 ₫'],
   ['.page-title', 'page-title', 'Dự báo dòng tiền'],
@@ -384,7 +384,7 @@ export function DesignSystemScreen() {
                     <MoneyInput id="ds-amount" value={amount} onValueChange={setAmount} />
                   </Field>
                   <Field id="ds-date" label="Ngày" error="Chọn từ 23/10 trở đi">
-                    <DateInput id="ds-date" value={date} onChange={(e) => setDate(e.target.value)} invalid describedBy="ds-date-error" />
+                    <DateInput id="ds-date" value={date} onValueChange={(v) => setDate(v)} invalid describedBy="ds-date-error" />
                   </Field>
                 </div>
                 <Field id="ds-select" label="Khoản">

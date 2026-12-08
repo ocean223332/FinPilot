@@ -56,7 +56,7 @@ const NAMES: Record<FlowName, string> = {
   restock2: 'Restock 2/2',
   sales: 'New-stock sales',
 }
-const VERDICT = { short: 'Pull up', clear: 'Clear skies' }
+const VERDICT = { short: 'Short of cash', clear: 'Enough cash' }
 
 export const EN = {
   vnd,
@@ -67,7 +67,7 @@ export const EN = {
 
   skip: 'Skip to content',
   home: 'FinPilot home',
-  nav: { board: 'Departures', checklist: 'How it works', case: 'Black box', pricing: 'Pricing', faq: 'FAQ' },
+  nav: { board: 'Bills due', checklist: 'How it works', case: 'Example', pricing: 'Pricing', faq: 'FAQ' },
   navPrimary: 'Primary',
   navSections: 'Sections',
   navFooter: 'Footer',
@@ -78,15 +78,15 @@ export const EN = {
 
   hero: {
     eyebrow: 'Cash-flow forecasting for online shops',
-    title: ['Check the terrain ', 'before', ' you restock.'] as Marked,
-    lede: 'FinPilot plots your shop’s cash day by day, 56 days ahead, and tells you before you pay the supplier whether payroll, rent and every invoice still clear.',
-    fares: 'See the fares',
-    preflight: 'Run the pre-flight',
+    title: ['See your cash ', 'before', ' you restock.'] as Marked,
+    lede: 'FinPilot draws your shop’s cash day by day for the next 56 days. Before you pay the supplier, you know whether there is still enough for payroll, rent and every other bill.',
+    fares: 'See pricing',
+    preflight: 'See the 4 checks',
     facts: ['56-day horizon', 'Every đồng, no rounding', 'Made for VND sellers'],
   },
 
   plan: {
-    eyebrow: 'Flight plan · try it',
+    eyebrow: 'Try it',
     shop: 'handmade ceramics',
     tag: 'Fictional demo shop',
     today: 'Today',
@@ -106,7 +106,7 @@ export const EN = {
   inDays: (n: number): string => (n === 0 ? 'today' : n === 1 ? 'tomorrow' : `in ${n} days`),
   /** The verdict as one sentence; its alarm phrase is the part drawn on the white highlight. */
   sentence(f: Flight, today: IsoDate): { alarm: string; rest: string } {
-    if (!f.short) return { alarm: '', rest: `Payroll, rent and suppliers all clear. Lowest point ${vnd(f.min)} on ${dayName(today, f.minDay)}.` }
+    if (!f.short) return { alarm: '', rest: `Enough for payroll, rent and suppliers. Lowest point ${vnd(f.min)} on ${dayName(today, f.minDay)}.` }
     const c = culprit(f, f.firstShort)
     return {
       alarm: `Short ${vnd(-f.balances[f.firstShort])} on ${dayName(today, f.firstShort)}`,
@@ -116,8 +116,8 @@ export const EN = {
 
   ticker(f: Flight, today: IsoDate, hour: number) {
     return {
-      label: 'Forecast summary ticker',
-      head: 'METAR FNPL',
+      label: 'Forecast summary',
+      head: 'FORECAST FNPL',
       stamp: `${today.slice(8, 10)}${String(hour).padStart(2, '0')}00L`,
       items: [
         ['CASH', m(OPENING)],
@@ -125,16 +125,16 @@ export const EN = {
         ['PAYROLL', `D+12 ${m(PAYROLL)}`],
         ['RENT', `D+19 ${m(RENT)}`],
         ['LOW', `${m(f.min)} D+${f.minDay}`],
-        ['VIS', `${HORIZON}D`],
+        ['AHEAD', `${HORIZON}D`],
       ] as [string, string][],
       tail: 'FICTIONAL DEMO SHOP',
     }
   },
 
   board: {
-    eyebrow: 'Departures board',
+    eyebrow: 'Bills due',
     title: ['One question, answered ', 'before', ' you pay.'] as Marked,
-    lede: 'Every big bill in the next 56 days, with the balance left once it lands. Move the restock slider and the board re-flaps: it’s the same forecast, read row by row.',
+    lede: 'Every big bill in the next 56 days, and the money left after each one. Move the restock slider above and the table updates at once.',
     heading: 'OBLIGATIONS · 56 DAYS',
     local: 'LOCAL',
     columns: ['Due', 'Obligation', 'Amount', 'Balance after', 'Status'],
@@ -154,10 +154,10 @@ export const EN = {
 
   checklist: {
     eyebrow: 'How it works',
-    title: ['A pre-flight check that takes ', 'two minutes', '.'] as Marked,
-    lede: 'Pilots don’t trust memory before take-off. Neither should a shop owner about to wire ₫80 million. Tick through it — the same four checks FinPilot runs for you.',
-    head: 'Pre-flight · restock',
-    count: (n: number, total: number): string => (n === total ? `${total} of ${total} — cleared for restock` : `${n} of ${total} checks`),
+    title: ['A ', 'two-minute', ' check before you restock.'] as Marked,
+    lede: 'About to send ₫80 million to a supplier? Don’t go on memory. Tick these four checks: they are the same four FinPilot does for you.',
+    head: 'Before you restock',
+    count: (n: number, total: number): string => (n === total ? `${total} of ${total}, safe to restock` : `${n} of ${total} checks`),
     progress: 'Checks done',
     checks: [
       {
@@ -186,7 +186,7 @@ export const EN = {
   caseFile: {
     eyebrow: 'Case file FP-26-029',
     title: ['The month payroll ', 'bounced', '.'] as Marked,
-    lede: 'A fictional pottery shop, a very ordinary month. We pulled its cash recorder and played the tape back twice: once as it happened, once with FinPilot in the right-hand seat.',
+    lede: 'A fictional pottery shop, a very ordinary month, shown twice: once as it happened, and once with FinPilot checking the numbers first.',
     findings: [
       { k: 'Finding 1 · Warning time', v: '24 days', text: 'between the restock payment and the bounced payroll. The forecast sees it on day one.' },
       { k: 'Finding 2 · The gap', v: '₫12.8M', text: 'short on payroll day. Less than one week of sales, and invisible without a forecast.' },
@@ -195,14 +195,14 @@ export const EN = {
   },
 
   blackBox: {
-    recorder: 'Cash flight recorder',
+    recorder: 'Cash log',
     unit: '₫M',
     day: (n: number) => `Day ${n}`,
     fictional: 'fictional',
     channel: 'Playback channel',
     channels: { a: 'As it happened', b: 'With FinPilot' },
-    replay: 'Replay the tape',
-    transcript: 'Cockpit voice + ledger transcript',
+    replay: 'Play again',
+    transcript: 'What was said, and what the books show',
     time: (day: number, hhmm: string) => {
       const d = tapeDay(day)
       return `${String(d.getUTCDate()).padStart(2, '0')} ${MO[d.getUTCMonth()].toUpperCase()} ${hhmm}`
@@ -212,7 +212,7 @@ export const EN = {
     /** The balance column of the tape. */
     balance: m,
     short: (v: number) => `Short ${m(v)}`,
-    endOfTape: 'End of tape',
+    endOfTape: 'End of month',
     tapes: {
       a: [
         ['Ledger', 'Opening balance'],
@@ -262,8 +262,8 @@ export const EN = {
   },
 
   pricing: {
-    eyebrow: 'Fares',
-    title: ['Pick your ', 'cruising altitude', '.'] as Marked,
+    eyebrow: 'Pricing',
+    title: ['Pick the plan ', 'that fits your shop', '.'] as Marked,
     lede: 'Pro is free for 7 days, once per account. Then pick the plan that fits your shop — and change it any month you like.',
     period: 'Billing period',
     monthly: 'Monthly',
@@ -279,22 +279,22 @@ export const EN = {
     fares: [
       {
         tier: 'Basic',
-        level: 'FL000 · Ground',
+        level: 'Getting started',
         for: 'For one shop finding its feet.',
         list: ['Cash in and cash out, tracked', 'Your financial records in one place', 'Basic reports', 'A capped number of product categories'],
         cta: 'Choose Glider',
       },
       {
         tier: 'Pro',
-        level: 'FL180 · Climb',
+        level: 'Growing',
         for: 'For shops that restock every month.',
         list: ['Everything in Glider', 'Cash-flow forecast', 'Financial what-if simulation', 'Results by day, week or month'],
         cta: 'Choose Pilot',
-        badge: 'Most flown',
+        badge: 'Most popular',
       },
       {
         tier: 'Pro · yearly',
-        level: 'FL350 · Cruise',
+        level: 'Steady',
         for: 'For shops that want to see further ahead.',
         list: ['Everything in Pilot', 'Forecast 1–2 months ahead', 'Risk alerts', 'One payment, the whole year'],
         cta: 'Choose Fleet',
@@ -304,9 +304,9 @@ export const EN = {
 
   faq: {
     eyebrow: 'Questions',
-    title: ['Tower, requesting ', 'clarification', '.'] as Marked,
-    radio: 'FREQ 121.5 · STANDING BY',
-    tower: 'TWR',
+    title: ['Common ', 'questions', '.'] as Marked,
+    radio: 'ASK US ANYTHING',
+    tower: 'A',
     questions: [
       {
         q: 'Does FinPilot connect to my bank or marketplace?',

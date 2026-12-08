@@ -106,6 +106,29 @@ async function mockShortShop(page: Page, lines: Line[] = SHORT_SHOP, balance = '
   )
 }
 
+/** A brand-new shop (no balance, no lines) whose writes land in memory; returns the obligations saved. */
+async function mockNewShop(page: Page) {
+  await page.clock.setFixedTime(new Date('2026-12-08T10:00:00'))
+  await mockAuthenticatedShop(page)
+  const shop = { version: 1, name: 'Tiệm Chè Mới', dataVersion: 1, balance: null as null | { amount: string; cutoff: string }, obligations: [] as { direction: string; date: string; label: string; amount: string }[], scenarios: [], imports: [] }
+  const reply = (route: import('@playwright/test').Route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(shop) })
+  await page.route('**/api/shop', (route) => reply(route))
+  await page.route('**/api/shop/balance', (route) => {
+    shop.balance = route.request().postDataJSON()
+    shop.dataVersion += 1
+    return reply(route)
+  })
+  await page.route('**/api/shop/obligations/**', (route) => {
+    shop.obligations.push(route.request().postDataJSON())
+    shop.dataVersion += 1
+    return reply(route)
+  })
+  await page.route('**/api/forecast/preview', (route) =>
+    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(forecastFor(route.request().postDataJSON())) }),
+  )
+  return shop
+}
+
 test.describe('FinPilot MVP Core E2E Tests', () => {
   test('Landing page and authentication routing', async ({ page }) => {
     await page.goto('/')
@@ -341,5 +364,61 @@ test.describe('FinPilot MVP Core E2E Tests', () => {
     const row = page.getByRole('dialog').getByRole('row', { name: /Số tiền/ })
     await expect(row).toContainText('15.000.000')
     await expect(row).toContainText('20.000.000')
+  })
+  test('A new shop is walked through three steps: money now, regular income (repeating), big payments', async ({ page }) => {
+    const shop = await mockNewShop(page)
+    await page.goto('/#lich')
+    const guide = page.getByRole('region', { name: 'Bắt đầu trong 3 bước' })
+    await expect(guide).toBeVisible()
+    await expect(guide.getByRole('button', { name: 'Xem ví dụ shop mẫu' })).toBeVisible()
+
+    // Step 1 asks when the money was counted, not for a cutoff date.
+    await page.locator('#balance-amount').fill('20000000')
+    await expect(page.getByText('Dự báo bắt đầu từ 08/12/2026')).toBeVisible()
+    await page.getByLabel(/Tối nay, sau khi đóng cửa/).check()
+    await expect(page.getByText('Dự báo bắt đầu từ 09/12/2026')).toBeVisible()
+    await page.getByRole('button', { name: 'Lưu số tiền' }).click()
+    await expect.poll(() => shop.balance).toEqual({ amount: '20000000', cutoff: '2026-12-08' })
+    await expect(page.getByText('Tính đến cuối ngày hôm nay')).toBeVisible()
+
+    // Step 2 opens the form on a weekly receipt; dates are typed day first.
+    await guide.getByRole('button', { name: 'Thêm khoản thu' }).click()
+    const form = page.getByRole('region', { name: 'Thêm khoản sắp thu / sắp chi' })
+    await expect(form.getByLabel('Lặp lại')).toHaveValue('weekly')
+    await expect(form.getByRole('radio', { name: 'Thu về' })).toBeChecked()
+    await form.getByLabel('Số tiền').fill('3000000')
+    await form.getByRole('textbox', { name: 'Nội dung' }).fill('Tiền sàn')
+    const first = form.getByLabel('Ngày dự kiến', { exact: true })
+    await first.fill('10/12')
+    await first.blur()
+    await expect(first).toHaveValue('10/12/2026')
+    await form.getByLabel('Lặp đến ngày').fill('31/12/2026')
+    await expect(form.getByText(/Sẽ thêm 4 khoản: 10\/12, 17\/12, 24\/12, 31\/12/)).toBeVisible()
+    await form.getByRole('button', { name: 'Thêm vào lịch' }).click()
+    await expect.poll(() => shop.obligations.map((o) => o.date)).toEqual(['2026-12-10', '2026-12-17', '2026-12-24', '2026-12-31'])
+    expect(shop.obligations.every((o) => o.direction === 'In' && o.label === 'Tiền sàn' && o.amount === '3000000')).toBe(true)
+
+    // Step 3 is next: a one-off payment.
+    await guide.getByRole('button', { name: 'Thêm khoản chi' }).click()
+    await expect(form.getByLabel('Lặp lại')).toHaveValue('none')
+    await expect(form.getByRole('radio', { name: 'Chi ra' })).toBeChecked()
+    await form.getByLabel('Số tiền').fill('15000000')
+    await form.getByRole('textbox', { name: 'Nội dung' }).fill('Nhập hàng Tết')
+    await form.getByLabel('Ngày dự kiến', { exact: true }).fill('20122026')
+    await form.getByRole('button', { name: 'Thêm vào lịch' }).click()
+    await expect.poll(() => shop.obligations.length).toBe(5)
+    expect(shop.obligations[4]).toMatchObject({ direction: 'Out', date: '2026-12-20' })
+    await expect(guide).toBeHidden()
+  })
+
+  test('Kho hàng and Doanh thu say they are optional and point to the schedule', async ({ page }) => {
+    await mockShortShop(page)
+    await page.route('**/api/shop/inventory', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ products: [], documents: [] }) }))
+    await page.route('**/api/shop/inventory/report**', (route) => route.fulfill({ status: 500, contentType: 'application/json', body: '{}' }))
+    await page.goto('/#kho-hang')
+    await expect(page.getByText(/Không bắt buộc: chỉ dùng khi bạn muốn theo dõi hàng tồn/)).toBeVisible()
+    await expect(page.getByRole('main').getByRole('link', { name: 'Lịch thu–chi' })).toHaveAttribute('href', '#lich')
+    await page.goto('/#doanh-thu')
+    await expect(page.getByText(/Tổng hợp từ các phiếu bán hàng trong Kho hàng/)).toBeVisible()
   })
 })

@@ -66,12 +66,15 @@ public sealed class AdviceService(
 
     public async Task<AdviceUsage> Usage(string owner) => UsageOf(owner, await Key(owner));
 
-    /// <summary>Saves the owner's own Gemini key after asking Google whether it works. A key Google rejects is not saved.</summary>
+    /// <summary>
+    /// Saves the owner's own Gemini key. AI Studio hands out both the older "AIza…" keys and the newer "AQ.…" ones, hence the dot.
+    /// </summary>
+    /// <remarks> Google is asked whether it works first; a key Google rejects is not saved.</remarks>
     public async Task<AdviceUsage> SaveKey(string owner, AiKeyInput input, CancellationToken ct)
     {
         var value = input.ApiKey.Trim();
-        if (value.Length is < 20 or > 200 || !value.All(c => char.IsAsciiLetterOrDigit(c) || c is '_' or '-'))
-            throw new ShopProblem(400, "Key không đúng dạng. Copy lại nguyên key từ Google AI Studio (thường bắt đầu bằng AIza).", "ai-key-format");
+        if (value.Length is < 20 or > 200 || !value.All(c => char.IsAsciiLetterOrDigit(c) || c is '_' or '-' or '.'))
+            throw new ShopProblem(400, "Key không đúng dạng. Copy lại nguyên key từ Google AI Studio (thường bắt đầu bằng AIza hoặc AQ.).", "ai-key-format");
         if (await checker.Check(value, ct) == AiKeyCheck.Rejected)
             throw new ShopProblem(400, "Google không nhận key này. Kiểm tra lại key trong Google AI Studio.", "ai-key-rejected");
         var before = await keys.Hint(owner);

@@ -59,7 +59,7 @@ export function AiKeyDialog({ open, usage, onClose, onChange }: { open: boolean;
             </a>{' '}
             và đăng nhập bằng tài khoản Google.
           </li>
-          <li>Bấm “Create API key”, rồi copy key (thường bắt đầu bằng AIza).</li>
+          <li>Bấm “Create API key”, rồi copy key (thường bắt đầu bằng AIza hoặc AQ.).</li>
           <li>Dán vào ô dưới đây và bấm Lưu.</li>
         </ol>
 
@@ -68,7 +68,7 @@ export function AiKeyDialog({ open, usage, onClose, onChange }: { open: boolean;
           label={own ? 'Key mới' : 'API key'}
           type="password"
           autoComplete="off"
-          placeholder="AIza…"
+          placeholder="AIza… hoặc AQ.…"
           maxLength={300}
           value={key}
           onChange={setKey}

@@ -448,6 +448,7 @@ export function DesignSystemScreen() {
                 <ol className="divide-y border-t md:border-t-0">
                   {dsPlanned.map((p) => (
                       <ImportPreviewRow
+                        key={p.row.rowNumber}
                         planned={p}
                         cutoff={DS_TODAY}
                         included={p.duplicateOf ? include : true}

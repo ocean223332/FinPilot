@@ -1,6 +1,6 @@
 # Tính năng đã triển khai
 
-Tài liệu này ghi nhận những chức năng có trong code hiện tại của FinPilot. FinPilot là ứng dụng giúp chủ shop online theo dõi lịch thu–chi, dự báo số dư tối đa 56 ngày, thử các phương án nhập hàng, quản lý kho và xem doanh thu. Cập nhật theo code ngày 2026-12-07.
+Tài liệu này ghi nhận những chức năng có trong code hiện tại của FinPilot. FinPilot là ứng dụng giúp chủ shop online theo dõi lịch thu–chi, dự báo số dư tối đa 56 ngày, thử các phương án nhập hàng, quản lý kho và xem doanh thu. Cập nhật theo code ngày 2026-12-08.
 
 Đặc tả sản phẩm gốc là [finpilot.doc](../../finpilot.doc). Tài liệu đó phân biệt MVP với các module phát triển dự kiến; danh mục mở rộng không đồng nghĩa các chức năng đã có trong phần mềm.
 
@@ -9,15 +9,18 @@ Tài liệu này ghi nhận những chức năng có trong code hiện tại c�
 - Tạo tài khoản, đăng nhập/đăng xuất bằng cookie HttpOnly, xác nhận email, gửi lại email xác nhận và khôi phục mật khẩu.
 - Chống dò mật khẩu: nhóm `/api/auth/*` giới hạn 10 yêu cầu/phút mỗi IP (cửa sổ cố định, cấu hình `Auth:RateLimitPermitLimit`), vượt ngưỡng trả 429 ProblemDetails; Identity khóa tài khoản 15 phút sau 5 lần sai mật khẩu.
 - Tạo một shop cho mỗi tài khoản; dữ liệu shop được lưu trên PostgreSQL và các API shop yêu cầu đăng nhập.
+- Lần đầu vào, màn Lịch thu–chi hướng dẫn 3 bước: số tiền đang có, các khoản thu đều đặn, các khoản chi lớn sắp tới; mỗi bước mở sẵn form phù hợp (khoản thu đặt sẵn lặp hàng tuần), kèm nút xem shop mẫu và nhập file. Khung tự ẩn khi xong cả 3 bước, hoặc khi chủ shop bấm "Ẩn hướng dẫn" sau bước 1.
+- Số tiền đang có được hỏi theo lúc đếm (sáng nay trước khi bán, tối nay sau khi đóng cửa, cuối một ngày khác) thay vì "ngày chốt"; form ghi rõ dự báo bắt đầu từ ngày nào.
 - Lưu số dư cùng ngày chốt, các khoản thu/chi (nghĩa vụ), những lần thanh toán một phần/toàn phần và trạng thái khoản.
-- Xem và cập nhật lịch thu–chi; thanh toán đã ghi được giữ lịch sử, khoản bị loại khỏi danh sách được đánh dấu VOID. Form khoản có nút "Lưu & thêm tiếp" để nhập nhiều khoản liên tiếp.
+- Xem và cập nhật lịch thu–chi; thanh toán đã ghi được giữ lịch sử, khoản bị loại khỏi danh sách được đánh dấu VOID. Form khoản có nút "Lưu & thêm tiếp" để nhập nhiều khoản liên tiếp, và mục "Lặp lại" (hàng tuần, 2 tuần một lần, hàng tháng) tới một ngày chọn trước: mỗi lần lặp lưu thành một khoản riêng, sửa/xóa riêng được, tối đa 60 khoản một lần lưu.
+- Mọi ô ngày hiển thị và nhận dd/mm/yyyy bất kể ngôn ngữ trình duyệt; gõ được `25/12`, `25/12/26`, `25122026`… hoặc mở lịch chọn ngày.
 - Dự báo dòng tiền theo ngày trong tối đa 56 ngày, gồm số dư từng ngày, ngày thiếu tiền đầu tiên và mức thiếu; dự báo bắt đầu sau ngày chốt số dư. Câu kết luận nêu khoản chi kéo số dư xuống sâu nhất (kể cả khi nó rơi sau ngày thiếu đầu tiên) và báo khi cuối kỳ vẫn âm, tức chỉ dời ngày là không đủ.
 - Tạo và lưu kịch bản mô phỏng (chia đợt, dời, nhập ít hơn, tiền về trễ, thêm khoản nhập, thêm khoản thu như vay hay khách cọc, bỏ một khoản), so sánh với dữ liệu cơ sở; kịch bản không sửa nghĩa vụ thực tế và được đánh dấu cần tính lại khi dữ liệu nền đổi.
 - **Gợi ý xử lý thiếu tiền** (màn Dự báo, chỉ hiện khi có ngày thiếu tiền): tối đa 3 phương án như dời, chia đợt, nhập ít hơn một khoản chi, hoặc số tiền cần thêm trước ngày thiếu khi dời không đủ, có thể kèm một điều kiện của chủ shop ("không dời lương"). Gemini đề xuất khi có API key (key riêng chủ shop tự nhập trong app, mã hóa trên server, trình duyệt của chủ shop gọi Gemini; hoặc key chung `Ai:Gemini:ApiKey`, server gọi), nếu không thì dùng quy tắc có sẵn; server kiểm tra từng thay đổi và tính lại bằng engine dự báo. Nút "Mở thành kịch bản" mở trình tạo kịch bản đã điền sẵn; lịch thật không bị sửa. Giới hạn 10 lượt AI/ngày/tài khoản.
 - Tải mẫu CSV/XLSX, xem trước file nhập, kiểm tra dữ liệu; sửa trực tiếp hoặc loại từng dòng ngay trong bước xem trước; commit import theo batch và từ chối nhập lại cùng file đã ghi nhận.
 - Ghi audit cho thay đổi dữ liệu; màn **Lịch sử thay đổi** đọc audit của shop hiện tại, mới nhất trước, phân trang và lọc theo loại đối tượng/hành động. Bảo vệ các thao tác ghi bằng CSRF và cô lập dữ liệu theo tài khoản/shop.
-- **Kho hàng**: quản lý sản phẩm (tên, mã, đơn vị, giá bán, giá vốn, ngưỡng tồn thấp, lưu trữ); chứng từ nhập hàng, bán hàng, xuất khác và kiểm kê; tồn kho, giá vốn bình quân và giá trị tồn tính từ chứng từ. Chứng từ nhập/bán có tổng tiền > 0 tự tạo khoản chi/thu trong lịch thu–chi theo ngày thu/chi tiền (có thể đánh dấu đã thanh toán); khoản này chỉ sửa được qua chứng từ kho.
-- **Doanh thu**: báo cáo bán hàng theo khoảng ngày, nhóm theo ngày/tuần/tháng, gồm số lượng bán, doanh thu, giá vốn, lãi gộp theo kỳ và theo sản phẩm, cùng tổn thất kho (xuất khác và thiếu khi kiểm kê).
+- **Kho hàng** (không bắt buộc, màn hình ghi rõ dự báo không cần kho hàng): quản lý sản phẩm (tên, mã, đơn vị, giá bán, giá vốn, ngưỡng tồn thấp, lưu trữ); chứng từ nhập hàng, bán hàng, xuất khác và kiểm kê; tồn kho, giá vốn bình quân và giá trị tồn tính từ chứng từ. Chứng từ nhập/bán có tổng tiền > 0 tự tạo khoản chi/thu trong lịch thu–chi theo ngày thu/chi tiền (có thể đánh dấu đã thanh toán); khoản này chỉ sửa được qua chứng từ kho.
+- **Doanh thu** (không bắt buộc, tổng hợp từ phiếu bán trong Kho hàng): báo cáo bán hàng theo khoảng ngày, nhóm theo ngày/tuần/tháng, gồm số lượng bán, doanh thu, giá vốn, lãi gộp theo kỳ và theo sản phẩm, cùng tổn thất kho (xuất khác và thiếu khi kiểm kê).
 - Trang giới thiệu cho khách chưa đăng nhập ở `/`, chuyển Việt/Anh, có bảng giá các gói.
 
 ## API

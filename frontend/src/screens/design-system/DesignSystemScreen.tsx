@@ -82,7 +82,7 @@ const COLOURS: [string, string, string][] = [
 
 const TYPE: [string, string, string][] = [
   ['.display-title', 'display-title', 'Check the terrain before you restock.'],
-  ['.display-heading', 'display-heading', 'Pick your cruising altitude.'],
+  ['.display-heading', 'display-heading', 'Pick the plan that fits your shop.'],
   ['.verdict-text', 'verdict-text', 'Bạn dự kiến thiếu 5 triệu vào ngày 01/11 (sau 7 ngày).'],
   ['.figure', 'figure text-[2rem]', '−12.400.000 ₫'],
   ['.page-title', 'page-title', 'Dự báo dòng tiền'],

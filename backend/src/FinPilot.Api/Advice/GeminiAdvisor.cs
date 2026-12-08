@@ -183,7 +183,7 @@ public sealed class GeminiAdvisor(HttpClient http, IOptions<AiOptions> options) 
         }
         catch (HttpRequestException error)
         {
-            throw new AdvisorUnavailable($"{model}: network {error.HttpRequestError}");
+            throw new AdvisorUnavailable($"{model}: network {error.HttpRequestError} {error.InnerException?.Message ?? error.Message}");
         }
 
         using (response)
@@ -192,8 +192,8 @@ public sealed class GeminiAdvisor(HttpClient http, IOptions<AiOptions> options) 
             if (await KeyRejected(response, ct)) throw new AdvisorUnavailable($"{model}: key rejected", keyRejected: true);
             // 503 "high demand", 500 and 504 come and go; 404 is a model this key (or Google) no longer serves.
             if (response.StatusCode is HttpStatusCode.ServiceUnavailable or HttpStatusCode.InternalServerError or HttpStatusCode.GatewayTimeout or HttpStatusCode.NotFound)
-                throw new AdvisorUnavailable($"{model}: HTTP {(int)response.StatusCode}", busy: true);
-            if (!response.IsSuccessStatusCode) throw new AdvisorUnavailable($"{model}: HTTP {(int)response.StatusCode}");
+                throw new AdvisorUnavailable($"{model}: HTTP {(int)response.StatusCode} {await GoogleError(response, ct)}", busy: true);
+            if (!response.IsSuccessStatusCode) throw new AdvisorUnavailable($"{model}: HTTP {(int)response.StatusCode} {await GoogleError(response, ct)}");
             try
             {
                 var answer = await response.Content.ReadFromJsonAsync<JsonObject>(ct);
@@ -208,6 +208,21 @@ public sealed class GeminiAdvisor(HttpClient http, IOptions<AiOptions> options) 
             {
                 throw new AdvisorUnavailable($"{model}: answer is not the expected JSON");
             }
+        }
+    }
+
+    /// <summary>Google's own status and message (e.g. FAILED_PRECONDITION "User location is not supported"), for the notice and the log.</summary>
+    private static async Task<string> GoogleError(HttpResponseMessage response, CancellationToken ct)
+    {
+        try
+        {
+            var error = (await response.Content.ReadFromJsonAsync<JsonObject>(ct))?["error"];
+            var text = $"{error?["status"]?.GetValue<string>()} {error?["message"]?.GetValue<string>()}".Trim();
+            return text.Length > 160 ? text[..160] + "…" : text;
+        }
+        catch (Exception error) when (error is JsonException or InvalidOperationException or NotSupportedException)
+        {
+            return "";
         }
     }
 

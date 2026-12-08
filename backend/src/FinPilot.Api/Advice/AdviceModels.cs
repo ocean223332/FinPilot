@@ -7,7 +7,8 @@ namespace FinPilot.Api.Advice;
 public sealed class AiOptions
 {
     public int DailyLimit { get; set; } = 10;
-    public int TimeoutSeconds { get; set; } = 30;
+    /// <summary>For each model tried, so with the fallback the owner waits at most twice this.</summary>
+    public int TimeoutSeconds { get; set; } = 20;
     public GeminiOptions Gemini { get; set; } = new();
 }
 
@@ -15,7 +16,10 @@ public sealed class GeminiOptions
 {
     /// <summary>From Google AI Studio. Empty = the app uses its built-in rules only.</summary>
     public string ApiKey { get; set; } = "";
-    public string Model { get; set; } = "gemini-flash-latest";
+    /// <summary>Flash-Lite first: on the free tier it answers in seconds, while Flash can queue for minutes when Google is busy.</summary>
+    public string Model { get; set; } = "gemini-flash-lite-latest";
+    /// <summary>Asked when <see cref="Model"/> is overloaded, slow or out of free calls. Empty = no second try.</summary>
+    public string FallbackModel { get; set; } = "gemini-flash-latest";
     public string Endpoint { get; set; } = "https://generativelanguage.googleapis.com/v1beta";
     public bool IsConfigured => !string.IsNullOrWhiteSpace(ApiKey);
 }
@@ -135,8 +139,10 @@ public interface IAiKeyChecker
 }
 
 /// <summary>The model could not be reached or answered with something unusable. The message is safe to log.</summary>
-public sealed class AdvisorUnavailable(string reason, bool rateLimited = false, bool keyRejected = false) : Exception(reason)
+public sealed class AdvisorUnavailable(string reason, bool rateLimited = false, bool keyRejected = false, bool busy = false) : Exception(reason)
 {
+    /// <summary>Overloaded, slow or out of calls for this model: another model may still answer.</summary>
+    public bool Busy { get; } = busy || rateLimited;
     public bool RateLimited { get; } = rateLimited;
     public bool KeyRejected { get; } = keyRejected;
 }
